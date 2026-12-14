@@ -426,6 +426,7 @@ export const DeveloperDashboardView: React.FC<DeveloperDashboardViewProps> = ({
               );
             })}
           </div>
+
         </div>
 
         {/* ===================================================
@@ -477,6 +478,7 @@ export const DeveloperDashboardView: React.FC<DeveloperDashboardViewProps> = ({
                 })}
               </div>
             </div>
+
           </div>
 
           {/* Week Total Footer */}
@@ -488,9 +490,13 @@ export const DeveloperDashboardView: React.FC<DeveloperDashboardViewProps> = ({
             <span className="text-[16px] font-extrabold text-teal-600">
               {weeklyHoursTotal.toFixed(1)}h
             </span>
+
           </div>
+
         </div>
+
       </div>
+
     </div>
   );
 };
