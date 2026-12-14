@@ -26,7 +26,7 @@ jobs:
 
       - name: Merge dev branch
         run: |
-          TARGET_BRANCH="main"
+          TARGET_BRANCH="develop"
           
           # Fetch all branches explicitly
           git fetch origin "+refs/heads/*:refs/remotes/origin/*"
