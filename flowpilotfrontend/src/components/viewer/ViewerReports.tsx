@@ -482,7 +482,7 @@ export const ViewerReports: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Departments Active:</span>
-                <strong className="text-teal-600">{Object.keys(resources?.departmentDistribution ?? {}).length || 4}</strong>
+                <strong className="text-teal-600">{Object.keys(resources?.departmentDistribution ?? {}).length}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Total Headcount:</span>

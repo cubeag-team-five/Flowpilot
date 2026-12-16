@@ -34,6 +34,7 @@ import {
 // ============================================
 const DemoModal = lazy(() => import('./components/DemoModal').then(m => ({ default: m.DemoModal })));
 const LoginPage = lazy(() => import('./components/common/LoginPage').then(m => ({ default: m.LoginPage })));
+const ResetPasswordPage = lazy(() => import('./components/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
 const SuperAdminLayout = lazy(() => import('./components/superadmin/SuperAdminLayout').then(m => ({ default: m.SuperAdminLayout })));
 const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
 const PMLayout = lazy(() => import('./components/pm/PMLayout').then(m => ({ default: m.PMLayout })));
@@ -167,6 +168,7 @@ export function App() {
     <Routes>
       <Route path={ROUTE_PATHS.LANDING} element={<LandingPage />} />
       <Route path={ROUTE_PATHS.LOGIN} element={<LoginRoute />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path={ROUTE_PATHS.DASHBOARD} element={<DashboardRedirect />} />
 
       <Route

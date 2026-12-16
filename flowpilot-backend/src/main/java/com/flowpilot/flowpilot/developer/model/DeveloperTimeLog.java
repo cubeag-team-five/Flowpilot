@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "developer_time_logs", indexes = {
+    @Index(name = "idx_dev_timelog_user_id", columnList = "user_id"),
     @Index(name = "idx_dev_timelog_log_date", columnList = "log_date"),
     @Index(name = "idx_dev_timelog_created_at", columnList = "created_at")
 })
@@ -23,6 +24,9 @@ public class DeveloperTimeLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "user_id")
+    private Long userId;
 
     @Column(nullable = false, length = 255)
     private String task;
@@ -60,6 +64,14 @@ public class DeveloperTimeLog {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
     }
 
     public String getTask() {

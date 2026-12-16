@@ -162,10 +162,20 @@ function StatCard({
    ACTIVE SPRINT CARD
 ========================================================= */
 
+interface AnalyticsTask {
+  id: number;
+  title?: string;
+  status?: string;
+  storyPoints?: number | null;
+  sprintId?: number | null;
+}
+
 function ActiveSprintCard({
   project,
+  tasks,
 }: {
   project: Project | null;
+  tasks: AnalyticsTask[];
 }) {
   if (!project) {
     return (
@@ -195,6 +205,17 @@ function ActiveSprintCard({
       project.progress ?? 0
     )
   );
+
+  const totalSp = tasks.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0);
+  const completedSp = tasks
+    .filter((t) => {
+      const s = String(t.status || "").toUpperCase();
+      return s === "DONE" || s === "COMPLETED" || s === "CLOSED";
+    })
+    .reduce((sum, t) => sum + (t.storyPoints ?? 0), 0);
+  const taskCount = tasks.length;
+  const sprintIds = new Set(tasks.map((t) => t.sprintId).filter((id) => id != null));
+  const avgVelocity = sprintIds.size > 0 ? Math.round(completedSp / sprintIds.size) : completedSp;
 
   return (
     <div className="min-h-[220px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -244,12 +265,12 @@ function ActiveSprintCard({
 
         <StatCard
           label="Story Points"
-          value="86 / 120 SP"
+          value={`${completedSp} / ${totalSp} SP`}
         />
 
         <StatCard
           label="Tasks"
-          value="18 tasks"
+          value={`${taskCount} tasks`}
         />
 
         <StatCard
@@ -259,7 +280,7 @@ function ActiveSprintCard({
 
         <StatCard
           label="Velocity"
-          value="41 SP/sprint"
+          value={`${avgVelocity} SP/sprint`}
         />
 
       </div>
@@ -404,6 +425,8 @@ export function PMSprintPlanning() {
   const [backlogItems, setBacklogItems] =
     useState<BacklogItem[]>([]);
 
+  const [allTasks, setAllTasks] = useState<AnalyticsTask[]>([]);
+
   const [
     selectedProjectId,
     setSelectedProjectId,
@@ -477,6 +500,7 @@ export function PMSprintPlanning() {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const rawTasks = Array.isArray(tasksRes.data) ? tasksRes.data : [];
+        setAllTasks(rawTasks);
         const mapped: BacklogItem[] = rawTasks
           .filter((t: any) => {
             const s = String(t.status || "").toUpperCase();
@@ -742,6 +766,7 @@ export function PMSprintPlanning() {
           project={
             selectedProject
           }
+          tasks={allTasks}
         />
 
         <ProductBacklogCard items={backlogItems} />

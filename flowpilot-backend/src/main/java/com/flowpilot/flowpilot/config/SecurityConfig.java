@@ -48,7 +48,7 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/auth/login", "/api/health").permitAll()
+                .requestMatchers("/api/auth/login", "/api/auth/reset-password", "/api/health", "/actuator/health").permitAll()
                 .requestMatchers("/api/auth/change-password").authenticated()
 
                 // Cross-role directory/project/board reads required by existing frontend modules

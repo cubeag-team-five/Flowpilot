@@ -13,6 +13,7 @@ import com.flowpilot.flowpilot.pm.model.PMProject;
 import com.flowpilot.flowpilot.pm.repository.PMProjectsRepository;
 import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
+import com.flowpilot.flowpilot.superadmin.service.SuperAdminAuditLogsService;
 
 @Service
 public class PMProjectsService {
@@ -20,13 +21,16 @@ public class PMProjectsService {
     private final PMProjectsRepository projectRepository;
 
     private final SuperAdminUserRepository memberRepository;
+    private final SuperAdminAuditLogsService auditLogsService;
 
     public PMProjectsService(
             PMProjectsRepository projectRepository,
-            SuperAdminUserRepository memberRepository) {
+            SuperAdminUserRepository memberRepository,
+            SuperAdminAuditLogsService auditLogsService) {
 
         this.projectRepository = projectRepository;
         this.memberRepository = memberRepository;
+        this.auditLogsService = auditLogsService;
     }
 
     /* =========================================================
@@ -218,6 +222,7 @@ public class PMProjectsService {
         PMProject savedProject =
                 projectRepository.save(project);
 
+        auditLogsService.recordQuietly("PROJECT_CREATED", "PMProject", String.valueOf(savedProject.getId()));
         return toDto(savedProject);
     }
 
@@ -322,6 +327,7 @@ public class PMProjectsService {
         PMProject savedProject =
                 projectRepository.save(existingProject);
 
+        auditLogsService.recordQuietly("PROJECT_UPDATED", "PMProject", String.valueOf(savedProject.getId()));
         return toDto(savedProject);
     }
 
@@ -340,6 +346,7 @@ public class PMProjectsService {
         project.getTeamMembers().clear();
         projectRepository.save(project);
         projectRepository.delete(project);
+        auditLogsService.recordQuietly("PROJECT_DELETED", "PMProject", String.valueOf(id));
     }
 
     /* =========================================================

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [develop, 'dev-*']
+    branches: [main, develop, 'dev-*']
   pull_request:
-    branches: [develop]
+    branches: [main, develop]
   workflow_dispatch:
 
 jobs:
@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npx vitest run
 
   backend:
     runs-on: ubuntu-latest

@@ -68,6 +68,9 @@ public class ScrumTask {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version = 0L;
+
     @Column(name = "task_key", nullable = false, unique = true, length = 20)
     private String taskKey;
 

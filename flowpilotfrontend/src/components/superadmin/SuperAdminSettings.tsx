@@ -21,8 +21,6 @@ import {
   Check,
 } from 'lucide-react';
 
-const SETTINGS_STORAGE_KEY = 'flowpilot_superadmin_settings';
-
 interface SavedSettings {
   maintenanceMode: boolean;
   emailNotifications: boolean;
@@ -31,6 +29,16 @@ interface SavedSettings {
   automaticSessionTimeout: boolean;
   sessionTimeout: string;
   maxLoginAttempts: string;
+}
+
+interface BackendSettingsPayload {
+  maintenanceMode?: boolean;
+  emailNotifications?: boolean;
+  securityAlerts?: boolean;
+  twoFactorAuth?: boolean;
+  automaticSessionTimeout?: boolean;
+  sessionTimeoutMinutes?: number;
+  maximumLoginAttempts?: number;
 }
 
 const DEFAULT_SETTINGS: SavedSettings = {
@@ -81,7 +89,7 @@ const SuperAdminSettings: React.FC = () => {
   useEffect(() => {
     let active = true;
     axios
-      .get<Partial<SavedSettings>>(apiUrl('/api/superadmin/settings'), {
+      .get<BackendSettingsPayload>(apiUrl('/api/superadmin/settings'), {
         headers: getAuthHeaders(),
       })
       .then((res) => {
@@ -92,8 +100,16 @@ const SuperAdminSettings: React.FC = () => {
         setSecurityAlerts(parsedSettings.securityAlerts ?? DEFAULT_SETTINGS.securityAlerts);
         setTwoFactorAuth(parsedSettings.twoFactorAuth ?? DEFAULT_SETTINGS.twoFactorAuth);
         setAutomaticSessionTimeout(parsedSettings.automaticSessionTimeout ?? DEFAULT_SETTINGS.automaticSessionTimeout);
-        setSessionTimeout(parsedSettings.sessionTimeout ?? DEFAULT_SETTINGS.sessionTimeout);
-        setMaxLoginAttempts(parsedSettings.maxLoginAttempts ?? DEFAULT_SETTINGS.maxLoginAttempts);
+        setSessionTimeout(
+          parsedSettings.sessionTimeoutMinutes != null
+            ? String(parsedSettings.sessionTimeoutMinutes)
+            : DEFAULT_SETTINGS.sessionTimeout
+        );
+        setMaxLoginAttempts(
+          parsedSettings.maximumLoginAttempts != null
+            ? String(parsedSettings.maximumLoginAttempts)
+            : DEFAULT_SETTINGS.maxLoginAttempts
+        );
       })
       .catch((error) => {
         console.error('Failed to load Super Admin settings:', error);
@@ -125,7 +141,16 @@ const SuperAdminSettings: React.FC = () => {
 
   const saveSettings = async (settings: SavedSettings) => {
     try {
-      await axios.put(apiUrl('/api/superadmin/settings'), settings, {
+      const payload: BackendSettingsPayload = {
+        maintenanceMode: settings.maintenanceMode,
+        emailNotifications: settings.emailNotifications,
+        securityAlerts: settings.securityAlerts,
+        twoFactorAuth: settings.twoFactorAuth,
+        automaticSessionTimeout: settings.automaticSessionTimeout,
+        sessionTimeoutMinutes: Number(settings.sessionTimeout) || 30,
+        maximumLoginAttempts: Number(settings.maxLoginAttempts) || 5,
+      };
+      await axios.put(apiUrl('/api/superadmin/settings'), payload, {
         headers: getAuthHeaders(),
       });
 
@@ -169,7 +194,7 @@ const SuperAdminSettings: React.FC = () => {
   // RESET SETTINGS
   // ============================================================
 
-  const handleReset = () => {
+  const handleReset = async () => {
     setMaintenanceMode(
       DEFAULT_SETTINGS.maintenanceMode
     );
@@ -198,15 +223,11 @@ const SuperAdminSettings: React.FC = () => {
       DEFAULT_SETTINGS.maxLoginAttempts
     );
 
-    setSaved(false);
-
-    localStorage.removeItem(SETTINGS_STORAGE_KEY);
-
-    window.dispatchEvent(
-      new CustomEvent('superadmin-settings-updated', {
-        detail: DEFAULT_SETTINGS,
-      })
-    );
+    const success = await saveSettings(DEFAULT_SETTINGS);
+    if (success) {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    }
   };
 
   // ============================================================

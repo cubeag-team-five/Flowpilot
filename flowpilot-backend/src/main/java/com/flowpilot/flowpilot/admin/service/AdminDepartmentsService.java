@@ -8,6 +8,7 @@ import com.flowpilot.flowpilot.admin.repository.AdminDepartmentsRepository;
 import com.flowpilot.flowpilot.exception.ResourceNotFoundException;
 import com.flowpilot.flowpilot.superadmin.model.SuperAdminUser;
 import com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository;
+import com.flowpilot.flowpilot.superadmin.service.SuperAdminAuditLogsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class AdminDepartmentsService {
     private final AdminDepartmentsRepository repository;
     private final AdminDepartmentMemberRepository memberRepository;
     private final SuperAdminUserRepository superAdminUserRepository;
+    private final SuperAdminAuditLogsService auditLogsService;
 
     @Transactional(readOnly = true)
     public List<AdminDepartment> getAllDepartments() {
@@ -83,7 +85,9 @@ public class AdminDepartmentsService {
                 .progress(dto.getProgress() != null ? dto.getProgress() : 0)
                 .build();
 
-        return repository.save(department);
+        AdminDepartment saved = repository.save(department);
+        auditLogsService.recordQuietly("DEPARTMENT_CREATED", "AdminDepartment", String.valueOf(saved.getId()));
+        return saved;
     }
 
     public AdminDepartment updateDepartment(Long departmentId, AdminDepartmentDto dto) {
@@ -115,7 +119,9 @@ public class AdminDepartmentsService {
         int memberCount = memberRepository.findByDepartment(department).size();
         department.setMembers(memberCount);
 
-        return repository.save(department);
+        AdminDepartment saved = repository.save(department);
+        auditLogsService.recordQuietly("DEPARTMENT_UPDATED", "AdminDepartment", String.valueOf(saved.getId()));
+        return saved;
     }
 
     public void deleteDepartment(Long departmentId) {
@@ -128,5 +134,6 @@ public class AdminDepartmentsService {
 
         memberRepository.deleteByDepartment(department);
         repository.delete(department);
+        auditLogsService.recordQuietly("DEPARTMENT_DELETED", "AdminDepartment", String.valueOf(departmentId));
     }
 }

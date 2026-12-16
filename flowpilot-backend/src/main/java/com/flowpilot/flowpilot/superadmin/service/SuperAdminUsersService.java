@@ -25,6 +25,7 @@ public class SuperAdminUsersService {
     private final UserRepository commonUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final SuperAdminAuditLogsService auditLogsService;
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z\\d]).{8,}$");
@@ -141,6 +142,7 @@ public class SuperAdminUsersService {
             // Log but don't prevent user creation
         }
 
+        auditLogsService.recordQuietly("USER_CREATED", "SuperAdminUser", String.valueOf(savedSuperAdminUser.getEmployeeId()));
         return convertToDto(savedSuperAdminUser);
     }
 
@@ -218,6 +220,7 @@ public class SuperAdminUsersService {
             commonUserRepository.save(loginUser);
         });
 
+        auditLogsService.recordQuietly("USER_UPDATED", "SuperAdminUser", String.valueOf(updated.getEmployeeId()));
         return convertToDto(updated);
     }
 
@@ -233,7 +236,9 @@ public class SuperAdminUsersService {
         user.setActive(!isActive);
         user.setStatus(!isActive ? "ACTIVE" : "INACTIVE");
 
-        return convertToDto(userRepository.save(user));
+        SuperAdminUser saved = userRepository.save(user);
+        auditLogsService.recordQuietly("USER_STATUS_TOGGLED", "SuperAdminUser", String.valueOf(saved.getEmployeeId()));
+        return convertToDto(saved);
     }
 
     public void deleteUser(Long employeeId) {
@@ -251,6 +256,7 @@ public class SuperAdminUsersService {
         user.setActive(false);
         user.setStatus("INACTIVE");
         userRepository.save(user);
+        auditLogsService.recordQuietly("USER_DELETED", "SuperAdminUser", String.valueOf(employeeId));
     }
 
     public String resetPassword(Long employeeId, String customPassword) {
@@ -271,7 +277,7 @@ public class SuperAdminUsersService {
         user.setPassword(encoded);
         userRepository.save(user);
 
-        commonUserRepository.findByEmail(user.getEmail()).ifPresent(loginUser -> {
+        commonUserRepository.findByEmailIgnoreCase(user.getEmail()).ifPresent(loginUser -> {
             loginUser.setPassword(encoded);
             commonUserRepository.save(loginUser);
         });
@@ -283,6 +289,7 @@ public class SuperAdminUsersService {
             // Log but don't fail reset
         }
 
+        auditLogsService.recordQuietly("PASSWORD_RESET", "SuperAdminUser", String.valueOf(employeeId));
         return newPassword;
     }
 
