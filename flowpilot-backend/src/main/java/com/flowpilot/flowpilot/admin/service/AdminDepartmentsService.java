@@ -2,6 +2,7 @@ package com.flowpilot.flowpilot.admin.service;
 
 import com.flowpilot.flowpilot.admin.dto.AdminDepartmentDto;
 import com.flowpilot.flowpilot.admin.model.AdminDepartment;
+import com.flowpilot.flowpilot.admin.model.AdminDepartmentMember;
 import com.flowpilot.flowpilot.admin.repository.AdminDepartmentMemberRepository;
 import com.flowpilot.flowpilot.admin.repository.AdminDepartmentsRepository;
 import com.flowpilot.flowpilot.exception.ResourceNotFoundException;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,11 +29,14 @@ public class AdminDepartmentsService {
     public List<AdminDepartment> getAllDepartments() {
         List<AdminDepartment> departments = repository.findAll();
         List<SuperAdminUser> allUsers = superAdminUserRepository.findAll();
+        Map<Long, Long> registeredCounts = memberRepository.findAll().stream()
+                .filter(m -> m.getDepartment() != null && m.getDepartment().getId() != null)
+                .collect(Collectors.groupingBy(m -> m.getDepartment().getId(), Collectors.counting()));
 
         for (AdminDepartment department : departments) {
             String deptName = department.getName() != null ? department.getName().trim().toLowerCase() : "";
 
-            int registeredMembers = memberRepository.findByDepartment(department).size();
+            int registeredMembers = registeredCounts.getOrDefault(department.getId(), 0L).intValue();
             long assignedUsers = allUsers.stream()
                     .filter(u -> {
                         if (u.getDepartment() == null || u.getDepartment().isBlank()) return false;

@@ -15,7 +15,7 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @org.springframework.beans.factory.annotation.Value("${spring.mail.username:adiiitya0814@gmail.com}")
+    @org.springframework.beans.factory.annotation.Value("${spring.mail.username:}")
     private String fromEmail;
 
     /*

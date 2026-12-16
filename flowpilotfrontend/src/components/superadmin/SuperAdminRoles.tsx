@@ -1,4 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { apiUrl } from '../../config/api';
+
+function getAuthHeaders() {
+  const token =
+    localStorage.getItem('token') ||
+    localStorage.getItem('accessToken') ||
+    localStorage.getItem('jwtToken') ||
+    localStorage.getItem('authToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 import {
   ShieldCheck,
   Users,
@@ -895,6 +906,34 @@ export const SuperAdminRoles: React.FC = () => {
 
   const [saved, setSaved] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    axios
+      .get<Array<{ id?: string; key?: RoleKey; permissions?: Permission[] }>>(
+        apiUrl('/api/superadmin/roles'),
+        { headers: getAuthHeaders() }
+      )
+      .then((res) => {
+        if (!active || !Array.isArray(res.data)) return;
+        setPermissions((prev) => {
+          const next = { ...prev };
+          for (const item of res.data) {
+            const roleKey = (item.key || item.id) as RoleKey | undefined;
+            if (roleKey && roleKey in next && Array.isArray(item.permissions) && item.permissions.length > 0) {
+              next[roleKey] = item.permissions;
+            }
+          }
+          return next;
+        });
+      })
+      .catch((err) => {
+        console.error('Failed to load role permissions:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeRole = roles.find(
     (role) => role.key === selectedRole
   )!;
@@ -920,12 +959,20 @@ export const SuperAdminRoles: React.FC = () => {
     setSaved(false);
   };
 
-  const savePermissions = () => {
-    setSaved(true);
-
-    setTimeout(() => {
-      setSaved(false);
-    }, 2000);
+  const savePermissions = async () => {
+    try {
+      await axios.put(
+        apiUrl(`/api/superadmin/roles/${selectedRole}`),
+        { permissions: permissions[selectedRole] },
+        { headers: getAuthHeaders() }
+      );
+      setSaved(true);
+      setTimeout(() => {
+        setSaved(false);
+      }, 2000);
+    } catch (err) {
+      console.error('Failed to save role permissions:', err);
+    }
   };
 
   return (

@@ -8,6 +8,7 @@ import com.flowpilot.flowpilot.security.JwtTokenProvider;
 import com.flowpilot.flowpilot.util.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,6 +38,9 @@ public class AuthController {
         }
         if ((email == null || email.isBlank()) && authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
+            if (!jwtTokenProvider.validateToken(token)) {
+                throw new BadCredentialsException("Invalid or expired authentication token.");
+            }
             email = jwtTokenProvider.getEmailFromToken(token);
         }
         authService.changePassword(email, request.getCurrentPassword(), request.getNewPassword());

@@ -27,5 +27,8 @@ COPY --from=build /app/target/*.jar app.jar
 # Render dynamically assigns the port
 EXPOSE 8080
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl -fsS "http://localhost:${PORT:-8080}/api/health" || exit 1
+
 # Start Spring Boot
 ENTRYPOINT ["sh", "-c", "java -Dserver.port=${PORT:-8080} -jar app.jar"]

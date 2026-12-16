@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Play, CheckCircle } from 'lucide-react';
-import demoVideo from '../assets/flowpilot demo.mp4';
+const demoVideo = import.meta.env.VITE_DEMO_VIDEO_URL || '/flowpilot-demo.mp4';
 
 interface DemoModalProps {
   isOpen: boolean;

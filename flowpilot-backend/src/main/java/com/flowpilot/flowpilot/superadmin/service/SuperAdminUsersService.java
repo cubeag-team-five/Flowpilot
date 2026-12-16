@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -158,18 +159,20 @@ public class SuperAdminUsersService {
             user.setName(dto.getName().trim());
         }
 
+        String oldEmail = user.getEmail();
+
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
             String newEmail = dto.getEmail().trim();
             if (!isValidEmail(newEmail)) {
                 throw new IllegalArgumentException("Please enter a valid email address.");
             }
-            if (!newEmail.equalsIgnoreCase(user.getEmail())) {
+            if (!newEmail.equalsIgnoreCase(oldEmail)) {
                 userRepository.findByEmail(newEmail).ifPresent(existing -> {
                     if (!existing.getEmployeeId().equals(employeeId)) {
                         throw new IllegalArgumentException("A user with this email already exists.");
                     }
                 });
-                commonUserRepository.findByEmail(newEmail).ifPresent(existing -> {
+                commonUserRepository.findByEmailIgnoreCase(newEmail).ifPresent(existing -> {
                     throw new IllegalArgumentException("A login account with this email already exists.");
                 });
                 user.setEmail(newEmail);
@@ -191,7 +194,7 @@ public class SuperAdminUsersService {
             String encodedPassword = passwordEncoder.encode(dto.getPassword());
             user.setPassword(encodedPassword);
 
-            commonUserRepository.findByEmail(user.getEmail()).ifPresent(loginUser -> {
+            commonUserRepository.findByEmailIgnoreCase(oldEmail).ifPresent(loginUser -> {
                 loginUser.setPassword(encodedPassword);
                 commonUserRepository.save(loginUser);
             });
@@ -208,8 +211,9 @@ public class SuperAdminUsersService {
 
         SuperAdminUser updated = userRepository.save(user);
 
-        commonUserRepository.findByEmail(user.getEmail()).ifPresent(loginUser -> {
+        commonUserRepository.findByEmailIgnoreCase(oldEmail).ifPresent(loginUser -> {
             loginUser.setName(user.getName());
+            loginUser.setEmail(user.getEmail());
             loginUser.setRole(user.getRole());
             commonUserRepository.save(loginUser);
         });
@@ -244,8 +248,9 @@ public class SuperAdminUsersService {
             throw new IllegalStateException("Active users cannot be deleted. Disable the user first.");
         }
 
-        commonUserRepository.findByEmail(user.getEmail()).ifPresent(commonUserRepository::delete);
-        userRepository.delete(user);
+        user.setActive(false);
+        user.setStatus("INACTIVE");
+        userRepository.save(user);
     }
 
     public String resetPassword(Long employeeId, String customPassword) {
@@ -281,8 +286,15 @@ public class SuperAdminUsersService {
         return newPassword;
     }
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+
     private String generateSecurePassword() {
-        return "FlowPilot@" + (int) (Math.random() * 9000 + 1000);
+        StringBuilder sb = new StringBuilder("Fp@9a");
+        for (int i = 0; i < 8; i++) {
+            sb.append(PASSWORD_CHARS.charAt(SECURE_RANDOM.nextInt(PASSWORD_CHARS.length())));
+        }
+        return sb.toString();
     }
 
     private boolean isValidEmail(String email) {

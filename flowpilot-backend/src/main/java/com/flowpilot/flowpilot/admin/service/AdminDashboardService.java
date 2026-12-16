@@ -32,7 +32,9 @@ public class AdminDashboardService {
 
         long departments = departmentRepository.count();
         long openTickets = 0;
-        long pendingApprovals = 0;
+        long pendingApprovals = users.stream()
+                .filter(user -> Boolean.FALSE.equals(user.getActive()) || "PENDING".equalsIgnoreCase(user.getStatus()))
+                .count();
 
         Map<String, Long> roleCounts = new LinkedHashMap<>();
         for (SuperAdminUser user : users) {

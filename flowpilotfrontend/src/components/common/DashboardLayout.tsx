@@ -44,7 +44,12 @@ interface DashboardLayoutProps {
   children: React.ReactNode;
 }
 
-const currentDate = 'Thursday, 13 August 2026';
+const currentDate = new Date().toLocaleDateString('en-US', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   navItems,
@@ -106,8 +111,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       setChangePassError('Please enter your current password.');
       return;
     }
-    if (newPassword.length < 6) {
-      setChangePassError('New password must be at least 6 characters long.');
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$/.test(newPassword)) {
+      setChangePassError('New password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.');
       return;
     }
     if (newPassword !== confirmPassword) {

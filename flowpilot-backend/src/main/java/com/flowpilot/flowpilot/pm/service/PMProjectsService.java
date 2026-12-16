@@ -333,14 +333,13 @@ public class PMProjectsService {
     @SuppressWarnings("null")
     public void deleteProject(Long id) {
 
-        if (!projectRepository.existsById(id)) {
+        PMProject project = projectRepository.findById(id)
+                .orElseThrow(() -> new com.flowpilot.flowpilot.exception.ResourceNotFoundException("Project not found: " + id));
 
-            throw new RuntimeException(
-                    "Project not found: " + id
-            );
-        }
-
-        projectRepository.deleteById(id);
+        // Clear join-table memberships cleanly before deleting the project
+        project.getTeamMembers().clear();
+        projectRepository.save(project);
+        projectRepository.delete(project);
     }
 
     /* =========================================================
@@ -359,32 +358,30 @@ public class PMProjectsService {
             return members;
         }
 
-        for (Long memberId : memberIds) {
+        List<Long> validIds = memberIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (validIds.isEmpty()) {
+            return members;
+        }
 
-            if (memberId == null) {
-                continue;
+        Map<Long, SuperAdminUser> foundById = new LinkedHashMap<>();
+        for (SuperAdminUser user : memberRepository.findAllById(validIds)) {
+            foundById.put(user.getEmployeeId(), user);
+        }
+
+        for (Long memberId : validIds) {
+            SuperAdminUser member = foundById.get(memberId);
+            if (member == null) {
+                throw new RuntimeException(
+                        "SuperAdmin user not found: " + memberId
+                );
             }
 
-            SuperAdminUser member =
-                    memberRepository
-                            .findById(memberId)
-                            .orElseThrow(() ->
-                                    new RuntimeException(
-                                            "SuperAdmin user not found: "
-                                                    + memberId
-                                    )
-                            );
-
-            /*
-             * Check inactive users.
-             */
             if (member.getStatus() != null &&
-                    member.getStatus()
-                            .equalsIgnoreCase("inactive")) {
-
+                    member.getStatus().equalsIgnoreCase("inactive")) {
                 throw new RuntimeException(
-                        "SuperAdmin user is inactive: "
-                                + memberId
+                        "SuperAdmin user is inactive: " + memberId
                 );
             }
 

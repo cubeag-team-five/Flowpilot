@@ -9,11 +9,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "developer_time_logs")
+@Table(name = "developer_time_logs", indexes = {
+    @Index(name = "idx_dev_timelog_log_date", columnList = "log_date"),
+    @Index(name = "idx_dev_timelog_created_at", columnList = "created_at")
+})
 public class DeveloperTimeLog {
 
     @Id

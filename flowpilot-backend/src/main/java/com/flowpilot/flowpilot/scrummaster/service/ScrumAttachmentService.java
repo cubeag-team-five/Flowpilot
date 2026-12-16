@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -77,6 +79,40 @@ public class ScrumAttachmentService {
     }
 
 
+    private static final Set<String> ALLOWED_MIME_TYPES = Set.of(
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/csv",
+            "application/json",
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+
+    private static final Set<String> BLOCKED_EXTENSIONS = Set.of(
+            ".exe", ".bat", ".cmd", ".sh", ".ps1", ".js", ".mjs", ".html", ".htm", ".svg", ".php", ".jsp"
+    );
+
+    private void validateFileType(String fileName, String rawContentType) {
+        String lowerName = fileName.toLowerCase(Locale.ROOT);
+        for (String ext : BLOCKED_EXTENSIONS) {
+            if (lowerName.endsWith(ext)) {
+                throw new ScrumValidationException("File type not allowed: " + ext);
+            }
+        }
+        String contentType = cleanContentType(rawContentType).toLowerCase(Locale.ROOT);
+        if (!ALLOWED_MIME_TYPES.contains(contentType)) {
+            throw new ScrumValidationException("Unsupported file content type: " + contentType);
+        }
+    }
+
     @Transactional
     public ScrumAttachmentDto.Attachment upload(
             Long taskId,
@@ -97,6 +133,7 @@ public class ScrumAttachmentService {
         }
 
         String fileName = displayName(file.getOriginalFilename());
+        validateFileType(fileName, file.getContentType());
 
         // Every check that can still refuse this upload runs before a single
         // byte is written, so a rejection cannot leave a file behind that no

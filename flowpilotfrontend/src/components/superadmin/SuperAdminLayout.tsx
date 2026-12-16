@@ -11,6 +11,7 @@ import {
 
 import { DashboardLayout } from '../common/DashboardLayout';
 import { SuperAdminDashboard } from './SuperAdminDashboard';
+import { clearAuthStorage } from '../../utils/auth';
 import SuperAdminUsers from './SuperAdminUsers';
 import SuperAdminAuditLogs from './SuperAdminAuditLogs';
 import SuperAdminSettings from './SuperAdminSettings';
@@ -30,9 +31,6 @@ const SuperAdminProjects =
   (SuperAdminProjectsModule as any).default ??
   (SuperAdminProjectsModule as any).SuperAdminProjects;
 
-// Get logged-in user's name from localStorage
-const loggedInName = localStorage.getItem('name') || 'User';
-
 // Generate initials from logged-in user's name
 const getInitials = (name: string) => {
   const parts = name.trim().split(/\s+/);
@@ -42,17 +40,6 @@ const getInitials = (name: string) => {
   }
 
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-};
-
-const loggedInAvatar = getInitials(loggedInName);
-
-const roleConfig = {
-  label: 'SUPER ADMINISTRATOR',
-  color: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
-  name: loggedInName,
-  dept: 'Leadership',
-  avatar: loggedInAvatar,
-  avatarBg: 'bg-rose-500',
 };
 
 const navItems = [
@@ -135,9 +122,8 @@ const notifications = [
   },
 ];
 
-const profileConfig = {
-  name: loggedInName,
-  email: 'ra.kumar@ipmt.com',
+const baseProfileConfig = {
+  email: 'superadmin@flowpilot.com',
   roleLabel: 'Super Administrator',
   roleBadgeColor: 'bg-rose-100 text-rose-600',
 };
@@ -163,6 +149,24 @@ export const SuperAdminLayout: React.FC<Props> = ({
   onLogout,
 }) => {
   const [activeTab, setActiveTab] = useState('Overview');
+  const loggedInName = localStorage.getItem('name') || 'User';
+  const loggedInEmail = localStorage.getItem('email') || baseProfileConfig.email;
+  const loggedInAvatar = getInitials(loggedInName);
+
+  const roleConfig = {
+    label: 'SUPER ADMINISTRATOR',
+    color: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
+    name: loggedInName,
+    dept: 'Leadership',
+    avatar: loggedInAvatar,
+    avatarBg: 'bg-rose-500',
+  };
+
+  const profileConfig = {
+    ...baseProfileConfig,
+    name: loggedInName,
+    email: loggedInEmail,
+  };
 
   // ============================================================
   // AUTOMATIC FIXED SESSION TIMEOUT
@@ -180,9 +184,7 @@ export const SuperAdminLayout: React.FC<Props> = ({
         'Super Admin session timeout reached. Logging out...'
       );
 
-      localStorage.removeItem('token');
-      localStorage.removeItem('role');
-      localStorage.removeItem('name');
+      clearAuthStorage();
 
       if (onLogout) {
         onLogout();

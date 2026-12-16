@@ -82,6 +82,7 @@ public class ScrumBoardService {
     private final ScrumTaskService taskService;
     private final ScrumProjectService projectService;
     private final com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
 
     public ScrumBoardService(
@@ -91,7 +92,8 @@ public class ScrumBoardService {
             UserRepository userRepository,
             ScrumTaskService taskService,
             ScrumProjectService projectService,
-            com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository
+            com.flowpilot.flowpilot.superadmin.repository.SuperAdminUserRepository superAdminUserRepository,
+            org.springframework.context.ApplicationEventPublisher eventPublisher
     ) {
         this.taskRepository = taskRepository;
         this.sprintRepository = sprintRepository;
@@ -100,6 +102,7 @@ public class ScrumBoardService {
         this.taskService = taskService;
         this.projectService = projectService;
         this.superAdminUserRepository = superAdminUserRepository;
+        this.eventPublisher = eventPublisher;
     }
 
 
@@ -287,7 +290,9 @@ public class ScrumBoardService {
             task.setBlockedReason(blockedReason);
         }
 
-        return taskService.toCard(taskRepository.save(task));
+        ScrumTask saved = taskRepository.save(task);
+        eventPublisher.publishEvent(new com.flowpilot.flowpilot.common.event.ScrumTaskChangedEvent(saved.getId()));
+        return taskService.toCard(saved);
     }
 
 

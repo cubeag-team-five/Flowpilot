@@ -4,10 +4,10 @@ import { TYPE, STATUS, FIELD } from './scrumUI';
 import { ScrumTaskComments } from './ScrumTaskComments';
 import {
   addDependency,
-  attachmentUrl,
   createSubtask,
   deleteAttachment,
   deleteSubtask,
+  downloadAttachment,
   fetchAttachments,
   fetchDependencies,
   fetchSubtasks,
@@ -393,7 +393,7 @@ export const ScrumTaskDetail: React.FC<Props> = ({ card, members, siblings, onSu
                 )}
                 <button
                   type="button"
-                  onClick={() => window.open(attachmentUrl(file), '_blank', 'noopener')}
+                  onClick={() => void run(() => downloadAttachment(file))}
                   aria-label={`Download ${file.fileName}`}
                   className="text-slate-400 hover:text-emerald-600 cursor-pointer shrink-0
                     focus-visible:outline-2 focus-visible:outline-offset-2

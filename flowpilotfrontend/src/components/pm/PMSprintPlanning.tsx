@@ -36,43 +36,7 @@ interface BacklogItem {
   priority: "Low" | "Medium" | "High";
 }
 
-const backlogItems: BacklogItem[] = [
-  {
-    id: 1,
-    title: "AI-powered task suggestions",
-    category: "Automation",
-    points: 13,
-    priority: "Low",
-  },
-  {
-    id: 2,
-    title: "Bi-directional Jira sync",
-    category: "Integrations",
-    points: 8,
-    priority: "Medium",
-  },
-  {
-    id: 3,
-    title: "OKR tracking module",
-    category: "Analytics",
-    points: 21,
-    priority: "Medium",
-  },
-  {
-    id: 4,
-    title: "SSO / LDAP integration",
-    category: "Auth",
-    points: 13,
-    priority: "High",
-  },
-  {
-    id: 5,
-    title: "Custom fields on tasks",
-    category: "Core",
-    points: 5,
-    priority: "Medium",
-  },
-];
+const TASKS_API_URL = apiUrl("/api/pm/analytics/tasks");
 
 /* =========================================================
    PRIORITY STYLES
@@ -399,7 +363,7 @@ function BacklogRow({
    PRODUCT BACKLOG
 ========================================================= */
 
-function ProductBacklogCard() {
+function ProductBacklogCard({ items }: { items: BacklogItem[] }) {
   return (
     <div className="min-h-[220px] rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
 
@@ -408,16 +372,20 @@ function ProductBacklogCard() {
       </h2>
 
       <div>
-
-        {backlogItems.map(
-          (item) => (
-            <BacklogRow
-              key={item.id}
-              item={item}
-            />
+        {items.length === 0 ? (
+          <div className="py-8 text-center text-sm text-slate-400">
+            No backlog items found.
+          </div>
+        ) : (
+          items.map(
+            (item) => (
+              <BacklogRow
+                key={item.id}
+                item={item}
+              />
+            )
           )
         )}
-
       </div>
 
     </div>
@@ -432,6 +400,9 @@ export function PMSprintPlanning() {
 
   const [projects, setProjects] =
     useState<Project[]>([]);
+
+  const [backlogItems, setBacklogItems] =
+    useState<BacklogItem[]>([]);
 
   const [
     selectedProjectId,
@@ -473,10 +444,6 @@ export function PMSprintPlanning() {
           }
         );
 
-      console.log(
-        "PM Projects:",
-        response.data
-      );
 
       let projectData: Project[] =
         [];
@@ -504,6 +471,33 @@ export function PMSprintPlanning() {
       setProjects(
         projectData
       );
+
+      try {
+        const tasksRes = await axios.get(TASKS_API_URL, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const rawTasks = Array.isArray(tasksRes.data) ? tasksRes.data : [];
+        const mapped: BacklogItem[] = rawTasks
+          .filter((t: any) => {
+            const s = String(t.status || "").toUpperCase();
+            return s === "TODO" || s === "BACKLOG" || s === "OPEN" || s === "";
+          })
+          .map((t: any) => {
+            const p = String(t.priority || "Medium").toLowerCase();
+            const priority: "Low" | "Medium" | "High" =
+              p === "high" || p === "critical" ? "High" : p === "low" ? "Low" : "Medium";
+            return {
+              id: Number(t.id),
+              title: t.title || t.taskKey || "Untitled Task",
+              category: t.projectName || t.status || "Backlog",
+              points: Number(t.storyPoints ?? 0),
+              priority,
+            };
+          });
+        setBacklogItems(mapped);
+      } catch {
+        setBacklogItems([]);
+      }
 
       if (
         projectData.length > 0
@@ -750,7 +744,7 @@ export function PMSprintPlanning() {
           }
         />
 
-        <ProductBacklogCard />
+        <ProductBacklogCard items={backlogItems} />
 
       </div>
 
