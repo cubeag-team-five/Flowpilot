@@ -19,7 +19,6 @@ import com.flowpilot.flowpilot.superadmin.service.SuperAdminAuditLogsService;
 
 @RestController
 @RequestMapping("/api/superadmin/audit-logs")
-@CrossOrigin(originPatterns = "*")
 public class SuperAdminAuditLogsController {
 
     private final SuperAdminAuditLogsService auditLogsService;

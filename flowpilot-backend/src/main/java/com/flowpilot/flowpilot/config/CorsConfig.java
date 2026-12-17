@@ -17,7 +17,7 @@ import java.util.List;
 @Configuration
 public class CorsConfig {
 
-    @Value("${cors.allowed-origins:https://flowpilot-ecru.vercel.app,https://*.vercel.app,http://localhost:5173,http://localhost:3000}")
+    @Value("${cors.allowed-origins:https://flowpilot-ecru.vercel.app,http://localhost:5173,http://localhost:3000}")
     private String allowedOrigins;
 
     @Bean

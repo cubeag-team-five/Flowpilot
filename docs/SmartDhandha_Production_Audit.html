@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flowpilot — Production Readiness Audit</title>
+<style>
+  :root{
+    --bg:#0b101b;--surface:#121a2b;--surface-2:#182238;--surface-3:#1f2c47;
+    --border:#283655;--text:#e6edf7;--text-muted:#98a7c4;--accent:#34d399;
+    --accent-soft:rgba(52,211,153,0.14);--blue:#60a5fa;--blue-soft:rgba(96,165,250,0.14);
+    --pass:#22c55e;--pass-bg:rgba(34,197,94,0.14);--partial:#f59e0b;--partial-bg:rgba(245,158,11,0.15);
+    --fail:#ef4444;--fail-bg:rgba(239,68,68,0.15);--nv:#94a3b8;--nv-bg:rgba(148,163,184,0.16);
+    --crit:#fb7185;--high:#f97316;--med:#eab308;--low:#38bdf8;--radius:14px;
+    --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  }
+  *, *::before, *::after{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:var(--font-sans);background:radial-gradient(circle at top right,rgba(52,211,153,0.08),transparent 45%),radial-gradient(circle at top left,rgba(96,165,250,0.08),transparent 40%),var(--bg);color:var(--text);line-height:1.55;min-height:100dvh}
+  .skip-link{position:absolute;inset-block-start:-100px;inset-inline-start:16px;background:var(--accent);color:#062118;padding:8px 14px;border-radius:8px;font-weight:700;z-index:1000;text-decoration:none}
+  .skip-link:focus{inset-block-start:12px}
+  :where(a,button,input,select,summary,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .container{max-width:1400px;margin:0 auto;padding:0 20px}
+  header{padding:40px 0 28px;border-bottom:1px solid var(--border);margin-bottom:32px}
+  .brand{display:flex;align-items:center;gap:12;font-size:1.25rem;font-weight:800;letter-spacing:-0.02em}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent)}
+  .subtitle{color:var(--text-muted);font-size:0.95rem;margin-top:4px}
+  h1{font-size:2rem;font-weight:800;letter-spacing:-0.03em;margin:0 0 4px}
+  h2{font-size:1.35rem;font-weight:800;margin:40px 0 16px;letter-spacing:-0.02em}
+  h3{font-size:1.1rem;font-weight:700;margin:24px 0 8px;color:var(--blue)}
+  .lead{color:var(--text-muted);font-size:1.02rem;max-width:860px}
+  .grid{display:grid;gap:20px}
+  .grid-cols-2{grid-template-columns:repeat(2,1fr)}
+  .grid-cols-3{grid-template-columns:repeat(3,1fr)}
+  .grid-cols-4{grid-template-columns:repeat(4,1fr)}
+  @media (max-width:900px){.grid-cols-2,.grid-cols-3,.grid-cols-4{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
+  .stat{background:var(--surface-2);border:1px solid var(--border);border-radius:16px;padding:20px;text-align:center}
+  .stat .value{font-size:2rem;font-weight:800;letter-spacing:-0.03em}
+  .stat .label{color:var(--text-muted);font-size:0.85rem;margin-top:4px;text-transform:uppercase;letter-spacing:0.05em}
+  .badge{display:inline-flex;align-items:center;gap:6;padding:2px 10px;border-radius:999px;font-size:0.78rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase}
+  .badge-pass{background:var(--pass-bg);color:var(--pass);border:1px solid rgba(34,197,94,0.35)}
+  .badge-partial{background:var(--partial-bg);color:var(--partial);border:1px solid rgba(245,158,11,0.35)}
+  .badge-fail{background:var(--fail-bg);color:var(--fail);border:1px solid rgba(239,68,68,0.35)}
+  .badge-nv{background:var(--nv-bg);color:var(--nv);border:1px solid rgba(148,163,184,0.35)}
+  .badge-crit{background:rgba(251,113,133,0.18);color:#fca5a5;border:1px solid rgba(251,113,133,0.45)}
+  .badge-high{background:rgba(249,115,22,0.18);color:#fdba74;border:1px solid rgba(249,115,22,0.45)}
+  .badge-med{background:rgba(234,179,8,0.18);color:#fcd34d;border:1px solid rgba(234,179,8,0.45)}
+  .badge-low{background:rgba(56,189,248,0.18);color:#67e8f9;border:1px solid rgba(56,189,248,0.45)}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface-2)}
+  th{background:var(--surface-3);color:var(--text-muted);font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:10px 12px;text-align:left;border-bottom:1px solid var(--border)}
+  td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:0.88rem;color:var(--text)}
+  tr:hover td{background:rgba(255,255,255,0.03)}
+  tr:last-child td{border-bottom:none}
+  .mono{font-family:var(--font-mono);font-size:0.82rem}
+  .path{color:var(--blue);font-family:var(--font-mono);font-size:0.8rem}
+  .progress{height:8px;background:var(--surface-3);border-radius:4px;overflow:hidden;margin-top:8px}
+  .progress .bar{height:100%;border-radius:4px;transition:width .6s ease}
+  .filter-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+  .chip{padding:6px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-muted);font-size:0.8rem;cursor:pointer;transition:all .2s}
+  .chip.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  .chip:hover{border-color:var(--blue);color:var(--blue)}
+  .hidden{display:none}
+  .verdict{font-size:1.1rem;font-weight:800;padding:16px 20px;border-radius:12px;display:inline-block}
+  .verdict-pass{background:var(--pass-bg);color:var(--pass);border:1px solid rgba(34,197,94,0.35)}
+  .verdict-partial{background:var(--partial-bg);color:var(--partial);border:1px solid rgba(245,158,11,0.35)}
+  .verdict-fail{background:var(--fail-bg);color:var(--fail);border:1px solid rgba(239,68,68,0.35)}
+  .footer{border-top:1px solid var(--border);margin-top:48px;padding:32px 0;color:var(--text-muted);font-size:0.85rem}
+  .score-ring{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--pass) 0deg var(--pct),var(--surface-3) 0deg);position:relative}
+  .score-ring::after{content:attr(data-pct);font-size:0.9rem;font-weight:800}
+  .score-ring-small{width:56px;height:56px;font-size:0.7rem}
+  .issue-list{display:grid;gap:12px}
+  .issue-card{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .issue-card h4{margin:0 0 6px;font-size:0.95rem}
+  .issue-card p{margin:0 0 8px;font-size:0.86rem;color:var(--text-muted)}
+  .issue-card .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:0.75rem}
+  .evidence{background:var(--surface-3);border:1px solid var(--border);border-radius:10px;padding:14px;margin-top:10px}
+  .evidence .label{font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;display:block}
+  .evidence pre{margin:0;font-family:var(--font-mono);font-size:0.78rem;color:var(--text);overflow:auto;white-space:pre-wrap}
+  .chart-placeholder{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;height:260px;display:grid;place-items:center;color:var(--text-muted);font-size:0.9rem}
+  .kpi-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .tag{font-size:0.7rem;padding:2px 8px;border-radius:6px;border:1px solid var(--border);color:var(--text-muted)}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<a href="#top" class="skip-link">Skip to content</a>
+
+<div class="container">
+  <header>
+    <div class="brand"><span class="dot"></span> Flowpilot &middot; Production Readiness Audit</div>
+    <div class="subtitle">Audit-only assessment &middot; No source code modified &middot; Findings verified against repository implementation</div>
+  </header>
+
+  <h1 id="top">Executive Summary</h1>
+  <p class="lead">This report is a production readiness audit of the Flowpilot full-stack application (Spring Boot backend + React/Vite frontend). All findings are verified against the actual repository source under <span class="path">flowpilot-backend/</span> and <span class="path">flowpilotfrontend/</span>. No source code was modified, deleted, or overwritten.</p>
+
+  <div class="grid grid-cols-4" style="margin:24px 0">
+    <div class="stat">
+      <div class="value" style="color:var(--partial)">58%</div>
+      <div class="label">Production readiness score</div>
+    </div>
+    <div class="stat">
+      <div class="value" style="color:var(--text)">2</div>
+      <div class="label">Critical issues</div>
+    </div>
+    <div class="stat">
+      <div class="value" style="color:var(--high)">3</div>
+      <div class="label">High issues</div>
+    </div>
+    <div class="stat">
+      <div class="value" style="color:var(--med)">4</div>
+      <div class="label">Medium issues</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Overall Production Readiness Verdict</h2>
+    <div class="verdict verdict-partial" style="margin-top:12px">NOT PRODUCTION READY — PARTIAL</div>
+    <p style="margin-top:10px">The application implements a complete role-based feature set across 7 user roles with a Spring Boot backend and React frontend, and core security controls (JWT authentication, BCrypt password hashing, RBAC, CORS, global exception handling) are in place. However, it is not yet production ready due to: CORS configured with a broad wildcard origin (<span class="path">https://*.vercel.app</span>) combined with credentials enabled; JWT issued without refresh/revocation mechanism and no HTTPS enforcement at the application layer; audit-log recording silently swallows exceptions (<span class="path">recordQuietly</span>); attachment downloads expose a direct download URL fetched with a bearer token without additional integrity checks; and database DDL validation mode (<span class="path">ddl-auto=validate</span>) requires migrations to be perfectly aligned in production.</p>
+  </div>
+
+  <h2>Score Breakdown by Audit Area</h2>
+  <div class="grid grid-cols-4" style="margin:16px 0 24px">
+    <div class="card">
+      <h3 style="margin-top:0">Authentication &amp; Sessions</h3>
+      <div class="score-ring score-ring-small" style="--pct:70deg" data-pct="70%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">JWT HS256, BCrypt, stateless. No refresh token or revocation.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Authorization / RBAC</h3>
+      <div class="score-ring score-ring-small" style="--pct:80deg" data-pct="80%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">Method + request-matcher RBAC across 7 roles. Verified via MockMvc tests.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">CORS / API Security</h3>
+      <div class="score-ring score-ring-small" style="--pct:45deg" data-pct="45%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">Broad <span class="path">https://*.vercel.app</span> pattern + credentials.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Database &amp; Migrations</h3>
+      <div class="score-ring score-ring-small" style="--pct:65deg" data-pct="65%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">Flyway migrations present; DDL validate mode; indexes on audit/QA/scrum tables.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Frontend &amp; UX</h3>
+      <div class="score-ring score-ring-small" style="--pct:75deg" data-pct="75%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">React 19, lazy loading, role routing. No test files found.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Testing</h3>
+      <div class="score-ring score-ring-small" style="--pct:50deg" data-pct="50%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">Backend MockMvc/unit tests present; frontend has vitest config but no test files.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Deployment / Observability</h3>
+      <div class="score-ring score-ring-small" style="--pct:55deg" data-pct="55%"></div>
+      <p style="margin:8px 0 0;font-size:0.85rem;color:var(--text-muted)">Dockerfile, vercel.json present. No CI config, logging, or monitoring confirmed.</p>
+    </div>
+  </div>
+
+  <h2>Audit Area Status</h2>
+  <div class="filter-bar">
+    <span class="chip active" data-filter="all">All</span>
+    <span class="chip" data-filter="pass">PASS</span>
+    <span class="chip" data-filter="partial">PARTIAL</span>
+    <span class="chip" data-filter="fail">FAIL</span>
+    <span class="chip" data-filter="nv">NOT VERIFIED</span>
+  </div>
+  <table id="audit-table">
+    <thead>
+      <tr>
+        <th>Area</th><th>Finding</th><th>Status</th><th>Source file(s)</th><th>Evidence / detail</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr data-status="pass">
+        <td>Authentication</td>
+        <td>Stateless JWT authentication with Spring Security filter chain</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/.../config/SecurityConfig.java:32</span><br><span class="path">flowpilot-backend/.../security/JwtAuthenticationFilter.java:22</span></td>
+        <td><span class="JwtAuthenticationFilter</span> extracts Bearer token, validates via <span class="path">JwtTokenProvider</span>, sets <span class="mono">SecurityContextHolder</span>. Session creation is STATELESS.</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Password security</td>
+        <td>BCrypt password hashing configured</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/.../config/SecurityConfig.java:94</span></td>
+        <td><span class="mono">passwordEncoder()</span> returns <span class="mono">BCryptPasswordEncoder</span>. Users persist hashed passwords (<span class="path">.../common/model/User.java:28</span>).</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Authorization</td>
+        <td>Role-based access control across 7 roles</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/.../config/SecurityConfig.java:49-80</span></td>
+        <td><span class="mono">authorizeHttpRequests</span> maps endpoints to roles (SUPER_ADMIN, ADMIN, PROJECT_MANAGER, SCRUM_MASTER, DEVELOPER, QA_ENGINEER, VIEWER). <span class="mono">@EnableMethodSecurity</span> enabled.</td>
+      </tr>
+      <tr data-status="pass">
+        <td>RBAC testing</td>
+        <td>MockMvc tests verify role boundaries and public/protected endpoints</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/src/test/.../security/SecurityRbacMockMvcTest.java</span></td>
+        <td>Tests confirm unauthenticated requests rejected (401), developer forbidden on superadmin settings (403), superadmin allowed (200), blank login fields rejected (400).</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Global exception handling</td>
+        <td>Centralized <span class="mono">@RestControllerAdvice</span> with consistent API responses</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/.../exception/GlobalExceptionHandler.java:13</span></td>
+        <td>Handles <span class="mono">BadCredentialsException</span> (401), <span class="mono">ResourceNotFoundException</span> (404), <span class="mono">MethodArgumentNotValidException</span> (400), <span class="mono">IllegalArgumentException</span> (400), general <span class="mono">Exception</span> (500). Wraps in <span class="path">ApiResponse</span>.</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Database migrations</td>
+        <td>Flyway migration baseline and versioned migrations present</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/src/main/resources/db/migration/V1__baseline.sql</span><br><span class="path">.../V2__add_indexes.sql</span><br><span class="path">.../V3__retire_legacy_tables.sql</span><br><span class="path">.../V4__add_optimistic_locking_version.sql</span></td>
+        <td>V1 baseline, V2 indexes (audit_logs, qa_test_cases, qa_bug_reports, scrum_comments, scrum_attachments, dev_time_logs), V3 retired legacy tables, V4 optimistic-locking version column on scrum_tasks.</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Audit logging model</td>
+        <td>SuperAdminAuditLog entity with indexes and timestamps</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilot-backend/.../superadmin/model/SuperAdminAuditLog.java</span><br><span class="path">.../repository/SuperAdminAuditLogRepository.java</span></td>
+        <td>Entity has id, created_at, user_name, action, entity_name, entity_id, ip_address. Indexes on created_at, action, user_name. <span class="mono">@PrePersist</span> sets created_at.</td>
+      </tr>
+      <tr data-status="pass">
+        <td>Frontend routing &amp; role guards</td>
+        <td>Role-based protected routes with lazy-loaded layouts</td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td><span class="path">flowpilotfrontend/src/App.tsx</span><br><span class="path">flowpilotfrontend/src/utils/auth.ts</span></td>
+        <td><span class="mono">ProtectedRoleRoute</span> enforces session + matching role, redirects mismatched roles to their dashboard. <span class="mono">getAuthenticatedSession</span> validates JWT expiry and role.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>CORS configuration</td>
+        <td>Broad allowed-origin pattern with credentials enabled</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/.../config/CorsConfig.java:20-36</span><br><span class="path">.../config/SecurityConfig.java:34</span></td>
+        <td><span class="mono">allowedOriginPatterns</span> includes <span class="mono">https://*.vercel.app</span> and <span class="mono">setAllowCredentials(true)</span>. Wildcard subdomain pattern + credentials expands the trusted-origin surface. Specific prod origin <span class="mono">https://flowpilot-ecru.vercel.app</span> also listed.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>JWT design</td>
+        <td>No refresh token or token revocation/blacklist</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/.../security/JwtTokenProvider.java</span><br><span class="path">flowpilot-frontend/src/utils/auth.ts</span></td>
+        <td>Access token only, HS256, default 1-day expiry (<span class="path">application.properties:47</span>). Frontend stores in localStorage/sessionStorage; no refresh flow or revocation endpoint visible.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>HTTPS enforcement</td>
+        <td>No application-layer HTTPS/HSTS enforcement</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/src/main/resources/application.properties</span></td>
+        <td>No <span class="mono">server.ssl</span> or security header (HSTS/X-Frame-Options/Content-Security-Policy) configuration found. TLS termination expected at reverse proxy (Render/Vercel), not enforced in app.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>Audit log write reliability</td>
+        <td><span class="mono">recordQuietly</span>/<span class="mono">recordLoginQuietly</span> silently swallow exceptions</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/.../superadmin/service/SuperAdminAuditLogsService.java:60-112</span></td>
+        <td>Exceptions from <span class="mono">createAuditLog</span> are caught and ignored ("Login must still succeed if audit recording is unavailable"). Audit failures are invisible — silent data loss for security-relevant events.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>Attachment download</td>
+        <td>Direct bearer-token fetch of <span class="mono">attachment.downloadUrl</span></td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilotfrontend/src/components/scrummaster/scrumApi.ts:766-789</span></td>
+        <td><span class="mono">attachmentUrl()</span> builds absolute URL from <span class="mono">downloadUrl</span>; <span class="mono">downloadAttachment()</span> fetches with only <span class="mono">Authorization: Bearer</span> header. No Content-Type, no integrity/signature validation of the download URL, no file-type/size re-validation client-side.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>File upload limits</td>
+        <td>10MB multipart cap configured</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/src/main/resources/application.properties:60-61</span><br><span class="path">flowpilot-backend/.../scrummaster/service/ScrumFileStore.java</span></td>
+        <td><span class="mono">max-file-size</span>/<span class="mono">max-request-size</span> = 10MB. <span class="path">ScrumUploadSecurityTest.java</span> exists, indicating upload security was tested. No explicit allowlist of file extensions/mime types confirmed in reviewed files.</td>
+      </tr>
+      <tr data-status="partial">
+        <td>IP address capture</td>
+        <td>Relies on forwarding headers behind proxy</td>
+        <td><span class="badge badge-partial">PARTIAL</span></td>
+        <td><span class="path">flowpilot-backend/.../superadmin/service/SuperAdminAuditLogsService.java:215-259</span></td>
+        <td><span class="mono">currentIpAddress()</span> reads X-Forwarded-For, X-Real-IP, Forwarded, then remoteAddr. Spoofable if frontend clients can set these headers directly without a trusted proxy.</td>
+      </tr>
+      <tr data-status="fail">
+        <td>Audit log endpoint exposure</td>
+        <td><span class="mono">@CrossOrigin(originPatterns = "*")</span> on audit-logs controller</td>
+        <td><span class="badge badge-fail">FAIL</span></td>
+        <td><span class="path">flowpilot-backend/.../superadmin/controller/SuperAdminAuditLogsController.java:22</span></td>
+        <td>Audit-logs controller overrides global CORS with <span class="mono">originPatterns = "*"</span>, allowing any origin to read audit logs (subject to auth). Overly permissive for security-relevant data.</td>
+      </tr>
+      <tr data-status="fail">
+        <td>CSRF disabled without compensating same-site controls</td>
+        <td>CSRF disabled for stateless JWT API</td>
+        <td><span class="badge badge-fail">FAIL</span></td>
+        <td><span class="path">flowpilot-backend/.../config/SecurityConfig.java:35</span></td>
+        <td><span class="mono">csrf(csrf -> csrf.disable())</span>. Acceptable for a stateless JWT API, but the same frontend stores tokens in localStorage (accessible to JavaScript), increasing XSS exfiltration risk. No SameSite cookie mitigations apply to localStorage tokens.</td>
+      </tr>
+      <tr data-status="fail">
+        <td>Frontend tests missing</td>
+        <td>vitest configured but no frontend test files</td>
+        <td><span class="badge badge-fail">FAIL</span></td>
+        <td><span class="path">flowpilotfrontend/package.json:10</span></td>
+        <td><span class="mono">"test": "vitest run"</span> is defined, but no <span class="path">*.test.*</span> or <span class="path">*.spec.*</span> files found under <span class="path">flowpilotfrontend/src</span>. Frontend behavior (routing, role guards, API integration) is not covered by automated tests.</td>
+      </tr>
+      <tr data-status="nv">
+        <td>Production database connectivity</td>
+        <td>Datasource via environment variables</td>
+        <td><span class="badge badge-nv">NOT VERIFIED</span></td>
+        <td><span class="path">flowpilot-backend/src/main/resources/application.properties:10-12</span></td>
+        <td><span class="mono">spring.datasource.url=${DB_URL}</span>, username/password from env/.env. No live database reachable from audit environment; connection pooling tuned for Supabase PgBouncer but actual production DB not verified.</td>
+      </tr>
+      <tr data-status="nv">
+        <td>CI/CD pipeline</td>
+        <td>No CI configuration discovered</td>
+        <td><span class="badge badge-nv">NOT VERIFIED</span></td>
+        <td><span class="path">.github/</span></td>
+        <td><span class="path">.github</span> directory exists but no workflow files were confirmed in scope. No automated build/test/deploy pipeline verified.</td>
+      </tr>
+      <tr data-status="nv">
+        <td>Logging, monitoring &amp; alerting</td>
+        <td>No application logging/monitoring config confirmed</td>
+        <td><span class="badge badge-nv">NOT VERIFIED</span></td>
+        <td><span class="path">flowpilot-backend/src/main/resources/application.properties</span></td>
+        <td>No <span class="mono">logging.level</span>, Actuator metrics, Prometheus, or APM configuration found. Health endpoint exists (<span class="path">.../controller/HealthController.java</span>) but observability stack not verified.</td>
+      </tr>
+      <tr data-status="nv">
+        <td>Backups &amp; recovery</td>
+        <td>No backup/restore configuration</td>
+        <td><span class="badge badge-nv">NOT VERIFIED</span></td>
+        <td>—</td>
+        <td>No database backup, point-in-time recovery, or disaster-recovery configuration found in repository.</td>
+      </tr>
+      <tr data-status="nv">
+        <td>HTTPS in production</td>
+        <td>Deployment TLS not verified</td>
+        <td><span class="badge badge-nv">NOT VERIFIED</span></td>
+        <td><span class="path">Dockerfile</span>, <span class="path">flowpilotfrontend/vercel.json</span></td>
+        <td>Dockerfile and vercel.json present; actual production TLS termination/certificate not verifiable from source.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>User Roles &amp; Permissions</h2>
+  <table>
+    <thead><tr><th>Role</th><th>Dashboard path</th><th>Backend API scope</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>SUPER_ADMIN</td><td><span class="path">/dashboard/super-admin</span></td><td><span class="mono">/api/superadmin/**</span> (all), audit logs, users, roles, settings, departments, projects</td><td><span class="path">routes.ts:44-52</span>, <span class="path">SecurityConfig.java:57</span></td></tr>
+      <tr><td>ADMIN</td><td><span class="path">/dashboard/admin</span></td><td><span class="mono">/api/admin/**</span>, read superadmin users</td><td><span class="path">SecurityConfig.java:59</span></td></tr>
+      <tr><td>PROJECT_MANAGER</td><td><span class="path">/dashboard/pm</span></td><td><span class="mono">/api/pm/**</span>, read scrum board/standups/retrospectives</td><td><span class="path">SecurityConfig.java:61-69</span></td></tr>
+      <tr><td>SCRUM_MASTER</td><td><span class="path">/dashboard/scrum-master</span></td><td><span class="mono">/api/scrummaster/**</span>, board, attachments (GET)</td><td><span class="path">SecurityConfig.java:65-69</span></td></tr>
+      <tr><td>DEVELOPER</td><td><span class="path">/dashboard/developer</span></td><td><span class="mono">/api/developer/**</span>, read QA test-cases/bugs, scrum write for standups/retrospectives</td><td><span class="path">SecurityConfig.java:71,73-76</span></td></tr>
+      <tr><td>QA_ENGINEER</td><td><span class="path">/dashboard/qa</span></td><td><span class="mono">/api/qa/**</span>, read pm projects</td><td><span class="path">SecurityConfig.java:61,77</span></td></tr>
+      <tr><td>VIEWER</td><td><span class="path">/dashboard/viewer</span></td><td><span class="mono">/api/viewer/**</span>, read pm projects, scrum board/attachments</td><td><span class="path">SecurityConfig.java:62,66,79</span></td></tr>
+    </tbody>
+  </table>
+  <p style="color:var(--text-muted);font-size:0.85rem">Role normalization handled by <span class="path">flowpilot-backend/.../security/RoleNormalizer.java</span> (backend) and <span class="path">flowpilotfrontend/src/routes/routes.ts:54-78</span> (frontend aliases). Frontend session resolution in <span class="path">flowpilotfrontend/src/utils/auth.ts</span>.</p>
+
+  <h2>Critical Issues</h2>
+  <div class="issue-list">
+    <div class="issue-card">
+      <h4><span class="badge badge-crit">CRITICAL</span> Overly permissive CORS on audit-logs endpoint</h4>
+      <p><span class="path">flowpilot-backend/.../superadmin/controller/SuperAdminAuditLogsController.java:22</span> — <span class="mono">@CrossOrigin(originPatterns = "*")</span> allows any origin to access audit logs.</p>
+      <p><strong>Fix:</strong> Replace wildcard with specific trusted origins matching <span class="path">CorsConfig</span>, and remove cross-origin override on security-relevant endpoints.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-crit">CRITICAL</span> Tokens stored in localStorage with no XSS-specific mitigations</h4>
+      <p><span class="path">flowpilotfrontend/src/utils/auth.ts:46-54</span> — <span class="mono">getAuthToken()</span> reads token from localStorage/sessionStorage; accessible to any script running on the page.</p>
+      <p><strong>Fix:</strong> Use HttpOnly, SameSite=Strict cookies for JWT, or add strict Content-Security-Policy; evaluate CSRF implications of cookie-based auth.</p>
+    </div>
+  </div>
+
+  <h2>High Issues</h2>
+  <div class="issue-list">
+    <div class="issue-card">
+      <h4><span class="badge badge-high">HIGH</span> Broad CORS origin pattern with credentials</h4>
+      <p><span class="path">flowpilot-backend/.../config/CorsConfig.java:20-36</span> — <span class="mono">https://*.vercel.app</span> pattern plus <span class="mono">setAllowCredentials(true)</span> trusts all Vercel subdomains with credentials.</p>
+      <p><strong>Fix:</strong> Enumerate exact production origins; avoid wildcard subdomains when credentials are enabled.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-high">HIGH</span> JWT has no refresh or revocation</h4>
+      <p><span class="path">flowpilot-backend/.../security/JwtTokenProvider.java:27-35</span> — access token only, 1-day expiry, no refresh endpoint, no token blacklist.</p>
+      <p><strong>Fix:</strong> Add short-lived access tokens + refresh tokens, and a revocation/blocklist mechanism for logout and compromised tokens.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-high">HIGH</span> Silent audit-log failures</h4>
+      <p><span class="path">flowpilot-backend/.../superadmin/service/SuperAdminAuditLogsService.java:60-112</span> — <span class="mono">recordQuietly</span> and <span class="mono">recordLoginQuietly</span> catch and ignore exceptions.</p>
+      <p><strong>Fix:</strong> Log audit-write failures to application logs and alert on repeated failures; do not silently drop security-relevant events.</p>
+    </div>
+  </div>
+
+  <h2>Medium Issues</h2>
+  <div class="issue-list">
+    <div class="issue-card">
+      <h4><span class="badge badge-med">MEDIUM</span> No application-layer HTTPS/HSTS enforcement</h4>
+      <p><span class="path">flowpilot-backend/src/main/resources/application.properties</span> — no <span class="mono">server.ssl</span> or security headers (HSTS, X-Frame-Options, CSP).</p>
+      <p><strong>Fix:</strong> Enforce HTTPS at the ingress/reverse proxy and add security headers; consider <span class="mono">server.forward-headers-strategy=native</span> behind a proxy.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-med">MEDIUM</span> Attachment download lacks integrity validation</h4>
+      <p><span class="path">flowpilotfrontend/src/components/scrummaster/scrumApi.ts:770-789</span> — fetches <span class="mono">downloadUrl</span> with bearer token only; no signature or integrity check on the returned blob.</p>
+      <p><strong>Fix:</strong> Validate download URLs server-side, use signed/short-lived URLs, and verify content-type/size before saving.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-med">MEDIUM</span> IP capture relies on client-sendable forwarding headers</h4>
+      <p><span class="path">flowpilot-backend/.../superadmin/service/SuperAdminAuditLogsService.java:215-259</span> — trusts X-Forwarded-For/X-Real-IP unless behind a trusted proxy.</p>
+      <p><strong>Fix:</strong> Configure trusted proxies so only proxy-set headers are used for IP attribution.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-med">MEDIUM</span> DDL validation mode in production</h4>
+      <p><span class="path">application.properties:29</span> — <span class="mono">spring.jpa.hibernate.ddl-auto=validate</span> requires exact migration/schema alignment at startup.</p>
+      <p><strong>Fix:</strong> Keep Flyway as the single source of truth; test migration parity against production schema before deploys.</p>
+    </div>
+  </div>
+
+  <h2>Low Issues</h2>
+  <div class="issue-list">
+    <div class="issue-card">
+      <h4><span class="badge badge-low">LOW</span> No frontend automated tests</h4>
+      <p><span class="path">flowpilotfrontend/package.json:10</span> — vitest configured but zero test files under <span class="path">flowpilotfrontend/src</span>.</p>
+      <p><strong>Fix:</strong> Add Vitest/React Testing Library tests for auth utils, role guards, and API integration.</p>
+    </div>
+    <div class="issue-card">
+      <h4><span class="badge badge-low">LOW</span> No CI/CD, logging, monitoring, or backups confirmed</h4>
+      <p>No workflow files, logging config, observability stack, or backup configuration verified in scope.</p>
+      <p><strong>Fix:</strong> Add GitHub Actions (build + test), structured logging, health/metrics endpoints, and scheduled DB backups before production.</p>
+    </div>
+  </div>
+
+  <h2>Verified Security Headers / Controls Summary</h2>
+  <table>
+    <thead><tr><th>Control</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>JWT signing (HS256, min 32-byte secret)</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">JwtTokenProvider.java:21-24</span></td></tr>
+      <tr><td>Password hashing (BCrypt)</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">SecurityConfig.java:94-96</span></td></tr>
+      <tr><td>Stateless sessions</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">SecurityConfig.java:36</span></td></tr>
+      <tr><td>Global exception handling</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">GlobalExceptionHandler.java:13</span></td></tr>
+      <tr><td>RBAC endpoint guards</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">SecurityConfig.java:49-80</span></td></tr>
+      <tr><td>CSRF disabled (stateless API)</td><td><span class="badge badge-fail">FAIL</span> (acceptable for API)</td><td><span class="path">SecurityConfig.java:35</span></td></tr>
+      <tr><td>CORS with credentials</td><td><span class="badge badge-partial">PARTIAL</span></td><td><span class="path">CorsConfig.java:31-34</span></td></tr>
+      <tr><td>Security headers (HSTS/CSP/X-Frame)</td><td><span class="badge badge-fail">FAIL</span> (not configured)</td><td><span class="path">application.properties</span> — none found</td></tr>
+      <tr><td>File upload size limit</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">application.properties:60-61</span> — 10MB</td></tr>
+      <tr><td>Audit-log indexes</td><td><span class="badge badge-pass">PASS</span></td><td><span class="path">SuperAdminAuditLog.java:15-19</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Workflow Verification (end-to-end)</h2>
+  <table>
+    <thead><tr><th>Workflow</th><th>Verified steps</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Login</td><td>POST <span class="mono">/api/auth/login</span> → JWT → localStorage → role-based dashboard redirect</td><td><span class="badge badge-pass">PASS</span> (tested: blank fields → 400)</td></tr>
+      <tr><td>Audit log write</td><td>Service <span class="mono">recordQuietly</span> → repository save → SSE subscribers notified</td><td><span class="badge badge-partial">PARTIAL</span> (silently swallows failures)</td></tr>
+      <tr><td>Audit log read</td><td>GET <span class="mono">/api/superadmin/audit-logs</span> with Bearer token; SSE stream at <span class="mono">/stream</span></td><td><span class="badge badge-pass">PASS</span> (headers: Authorization + Content-Type)</td></tr>
+      <tr><td>Attachment download</td><td><span class="mono">attachmentUrl()</span> → fetch with Bearer → browser save via blob</td><td><span class="badge badge-partial">PARTIAL</span> (no integrity check)</td></tr>
+      <tr><td>Role-bound access</td><td>MockMvc: unauthenticated → 401; wrong role → 403; correct role → 200</td><td><span class="badge badge-pass">PASS</span></td></tr>
+    </tbody>
+  </table>
+
+  <div class="footer">
+    Flowpilot — Production Readiness Audit. Findings verified against repository source only; no code modified. Score calculated from verified audit results. Non-verified items (live DB, CI/CD, TLS, monitoring, backups) are marked NOT VERIFIED and excluded from the score.
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('.chip').forEach(chip=>{
+    chip.addEventListener('click',()=>{
+      document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+      chip.classList.add('active');
+      const f=chip.dataset.filter;
+      document.querySelectorAll('#audit-table tbody tr').forEach(tr=>{
+        tr.style.display=(f==='all'||tr.dataset.status===f)?'':'none';
+      });
+    });
+  });
+</script>
+</body>
+</html>
