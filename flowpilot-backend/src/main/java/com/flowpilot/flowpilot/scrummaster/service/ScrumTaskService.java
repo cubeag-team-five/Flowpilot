@@ -229,6 +229,9 @@ public class ScrumTaskService {
                         : parsePriority(request.priority())
         );
 
+        task.setWorkType(normalizeWorkType(request.workType()));
+        task.setUserStoryId(trimToNull(request.userStoryId()));
+
         task.setStoryPoints(
                 request.storyPoints() == null
                         ? 0
@@ -318,6 +321,14 @@ public class ScrumTaskService {
             task.setPriority(parsePriority(request.priority()));
         }
 
+        if (request.workType() != null) {
+            task.setWorkType(normalizeWorkType(request.workType()));
+        }
+
+        if (request.userStoryId() != null) {
+            task.setUserStoryId(trimToNull(request.userStoryId()));
+        }
+
         if (request.storyPoints() != null) {
             task.setStoryPoints(validStoryPoints(request.storyPoints()));
         }
@@ -397,6 +408,8 @@ public class ScrumTaskService {
         copy.setTitle(source.getTitle());
         copy.setDescription(source.getDescription());
         copy.setPriority(source.getPriority());
+        copy.setWorkType(source.getWorkType());
+        copy.setUserStoryId(source.getUserStoryId());
         copy.setStoryPoints(source.getStoryPoints());
         copy.setEstimatedHours(source.getEstimatedHours());
         copy.setDueDate(source.getDueDate());
@@ -603,8 +616,18 @@ public class ScrumTaskService {
                 subtaskCount,
                 completedSubtaskCount,
                 task.getProjectId(),
-                null
+                null,
+                task.getWorkType() == null || task.getWorkType().isBlank() ? "TASK" : task.getWorkType(),
+                task.getUserStoryId()
         );
+    }
+
+    private String normalizeWorkType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "TASK";
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > 40 ? trimmed.substring(0, 40) : trimmed;
     }
 
     /** Splits the stored label column: trimmed, blanks dropped, de-duplicated. */
