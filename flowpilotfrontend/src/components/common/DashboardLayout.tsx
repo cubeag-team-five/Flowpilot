@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiUrl } from '../../config/api';
-import { LayoutGrid, Bell, Search, LogOut, User, Settings, HelpCircle, Power, Menu, X, Key, CheckCircle2, Lock, Mail, Phone, Moon, Sun, Monitor, Send, Check } from 'lucide-react';
+import { LayoutGrid, Bell, LogOut, User, Settings, HelpCircle, Power, Menu, X, Key, CheckCircle2, Lock, Mail, Phone, Moon, Sun, Monitor, Send, Check } from 'lucide-react';
 
 export interface NavItem {
   name: string;
@@ -395,20 +395,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
-
-            {/* SEARCH — hidden on mobile */}
-            <div className="relative w-40 md:w-56 hidden sm:block">
-              <Search
-                size={14}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-
-              <input
-                type="text"
-                placeholder="Search..."
-                className="w-full bg-slate-50 border border-slate-200/80 rounded-full pl-9 pr-4 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500 transition-colors"
-              />
-            </div>
 
             {/* NOTIFICATIONS */}
             <div className="relative" ref={notifRef}>
