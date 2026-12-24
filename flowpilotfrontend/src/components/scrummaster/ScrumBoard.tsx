@@ -14,7 +14,7 @@ import {
   FiChevronDown,
   FiCheckSquare
 } from 'react-icons/fi';
-import { Check, Inbox, Layers, PanelBottom, Settings2 } from 'lucide-react';
+import { Check, GripVertical, Inbox, Layers, PanelBottom, RotateCcw, Settings2 } from 'lucide-react';
 import { TYPE, SURFACE, STATUS, COLUMN_TONE, PRIORITY_STYLE, labelChip, FIELD } from './scrumUI';
 import { ScrumTaskDetail } from './ScrumTaskDetail';
 import {
@@ -33,12 +33,20 @@ import {
   BoardViewsBar,
 } from './ScrumBoardViews';
 import {
+  DEFAULT_BOARD_COLUMNS,
+  WORK_TYPE_CARD_ACCENT,
+  loadBoardColumnsConfig,
+  loadCustomCardColumnMap,
   loadPinnedViews,
   loadWorkTypes,
   resolveWorkType,
+  saveBoardColumnsConfig,
+  saveCustomCardColumnMap,
   savePinnedViews,
   saveWorkTypes,
+  type BoardColumnConfig,
   type BoardViewId,
+  type ColumnToneKey,
   type WorkTypeItem,
 } from './scrumBoardHelpers';
 import {
@@ -54,7 +62,6 @@ import {
   cloneTask,
   deleteTask,
   TASK_STATUSES,
-  BOARD_COLUMNS,
   PRIORITIES,
   STATUS_LABEL,
   PRIORITY_LABEL,
@@ -250,8 +257,18 @@ export const ScrumBoard: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [settingsColumn, setSettingsColumn] = useState<BoardColumn | null>(null);
+  const [settingsColumn, setSettingsColumn] = useState<(BoardColumn & { id: string; custom?: boolean }) | null>(null);
   const [saving, setSaving] = useState(false);
+
+  /** Custom WIP limits for newly added custom columns */
+  const [customWipLimits, setCustomWipLimits] = useState<Record<string, number | null>>(() => {
+    try {
+      const stored = window.localStorage.getItem('scrum.board.customWipLimits');
+      return stored ? JSON.parse(stored) : {};
+    } catch {
+      return {};
+    }
+  });
 
   /** Custom status display names set by Scrum Master */
   const [customLabels, setCustomLabels] = useState<Record<string, string>>(() => {
@@ -267,8 +284,22 @@ export const ScrumBoard: React.FC = () => {
   const dragEnabled = useDragEnabled();
   const [dragCardId, setDragCardId] = useState<number | null>(null);
   const [dragBacklogCard, setDragBacklogCard] = useState<Card | null>(null);
-  const [dropTarget, setDropTarget] = useState<TaskStatus | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [backlogDropActive, setBacklogDropActive] = useState(false);
+
+  // Dynamic Columns (Add, Delete, Reorder via Drag & Drop)
+  const [columnConfigs, setColumnConfigs] = useState<BoardColumnConfig[]>(() =>
+    loadBoardColumnsConfig()
+  );
+  const [cardColumnMap, setCardColumnMap] = useState<Record<number, string>>(() =>
+    loadCustomCardColumnMap()
+  );
+  const [dragColumnId, setDragColumnId] = useState<string | null>(null);
+  const [columnDropTargetId, setColumnDropTargetId] = useState<string | null>(null);
+  const [addingColumn, setAddingColumn] = useState(false);
+  const [newColumnName, setNewColumnName] = useState('');
+  const [newColumnStatus, setNewColumnStatus] = useState<TaskStatus>('IN_PROGRESS');
+  const [newColumnTone, setNewColumnTone] = useState<ColumnToneKey>('plan');
 
   // Split-screen Backlog drawer under the board
   const [showBacklogSplit, setShowBacklogSplit] = useState(true);
@@ -392,60 +423,56 @@ export const ScrumBoard: React.FC = () => {
    * work. Such a card still shows "Review" in its own move dropdown, so its
    * real status stays visible even though it sits under Testing.
    */
-  const columns = useMemo<BoardColumn[]>(() => {
+  const columns = useMemo<(BoardColumn & { id: string; tone: ColumnToneKey; custom?: boolean })[]>(() => {
     const byStatus = new Map(board?.columns.map((column) => [column.status, column]) ?? []);
+    const allBoardCards = board?.columns.flatMap((c) => c.cards) ?? [];
+    const activeCustomIds = new Set(columnConfigs.filter((c) => c.custom).map((c) => c.id));
+    const hasReviewColumn = columnConfigs.some((c) => c.status === 'CODE_REVIEW');
 
-    return BOARD_COLUMNS.map((status) => {
-      const baseColumn = byStatus.get(status);
-      const customName = customLabels[status];
-      const label = customName || baseColumn?.label || STATUS_LABEL[status];
+    return columnConfigs.map((cfg) => {
+      const baseColumn = byStatus.get(cfg.status);
+      const customName = customLabels[cfg.id] || customLabels[cfg.status];
+      const label = customName || cfg.label || baseColumn?.label || STATUS_LABEL[cfg.status];
 
-      const column = baseColumn
-        ? { ...baseColumn, label }
-        : {
-          status,
-          label,
-          taskCount: 0,
-          totalPoints: 0,
-          wipLimit: null,
-          wipExceeded: false,
-          cards: []
-        };
-
-      if (status !== 'TESTING') {
-        if (!workTypeFilter) return column;
-        const filtered = column.cards.filter(
-          (c) => (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase()
-        );
-        return {
-          ...column,
-          cards: filtered,
-          taskCount: filtered.length,
-          totalPoints: filtered.reduce((sum, c) => sum + c.storyPoints, 0),
-          wipExceeded: column.wipLimit !== null && filtered.length > column.wipLimit,
-        };
+      let rawCards: Card[];
+      if (cfg.custom) {
+        rawCards = allBoardCards.filter((c) => cardColumnMap[c.id] === cfg.id);
+      } else {
+        const baseCards = baseColumn?.cards ?? [];
+        const reviewCards =
+          cfg.status === 'TESTING' && !hasReviewColumn
+            ? (byStatus.get('CODE_REVIEW')?.cards ?? [])
+            : [];
+        const combined = [...reviewCards, ...baseCards];
+        rawCards = combined.filter((c) => {
+          const assignedCustom = cardColumnMap[c.id];
+          return !assignedCustom || !activeCustomIds.has(assignedCustom);
+        });
       }
 
-      const review = byStatus.get('CODE_REVIEW');
-      const mergedCards =
-        review && review.cards.length > 0 ? [...review.cards, ...column.cards] : column.cards;
-
       const visibleCards = workTypeFilter
-        ? mergedCards.filter((c) => (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase())
-        : mergedCards;
+        ? rawCards.filter((c) => (c.workType ?? 'TASK').toUpperCase() === workTypeFilter.toUpperCase())
+        : rawCards;
 
+      const wipLimit = cfg.custom
+        ? (customWipLimits[cfg.id] ?? null)
+        : (baseColumn?.wipLimit ?? null);
       const taskCount = visibleCards.length;
 
       return {
-        ...column,
+        id: cfg.id,
+        tone: cfg.tone,
+        custom: cfg.custom,
+        status: cfg.status,
+        label,
         taskCount,
         totalPoints: visibleCards.reduce((sum, c) => sum + c.storyPoints, 0),
-        // The limit belongs to Testing, so re-test it against the merged count
-        wipExceeded: column.wipLimit !== null && taskCount > column.wipLimit,
-        cards: visibleCards
+        wipLimit,
+        wipExceeded: wipLimit !== null && taskCount > wipLimit,
+        cards: visibleCards,
       };
     });
-  }, [board, customLabels, workTypeFilter]);
+  }, [board, columnConfigs, cardColumnMap, customLabels, customWipLimits, workTypeFilter]);
 
   /** Every card on the board, for the dependency picker in the detail panel. */
   const allCards = useMemo(
@@ -643,7 +670,41 @@ export const ScrumBoard: React.FC = () => {
     await runOnCard(card.id, () => deleteTask(card.id), `${card.taskKey} deleted`);
   };
 
-  const handleSaveColumnSettings = async (columnStatus: TaskStatus, newLabel: string, limit: number | null) => {
+  const handleSaveColumnSettings = async (
+    col: BoardColumn & { id: string; custom?: boolean },
+    newLabel: string,
+    limit: number | null
+  ) => {
+    if (col.custom) {
+      const trimmedName = newLabel.trim() || col.label;
+      const nextCols = columnConfigs.map((c) =>
+        c.id === col.id ? { ...c, label: trimmedName } : c
+      );
+      setColumnConfigs(nextCols);
+      saveBoardColumnsConfig(nextCols);
+
+      const nextWips = { ...customWipLimits };
+      if (limit === null) {
+        delete nextWips[col.id];
+      } else {
+        nextWips[col.id] = limit;
+      }
+      setCustomWipLimits(nextWips);
+      try {
+        window.localStorage.setItem('scrum.board.customWipLimits', JSON.stringify(nextWips));
+      } catch {
+        // storage quota
+      }
+
+      setNotice(
+        limit === null
+          ? `Column settings updated for ${trimmedName}`
+          : `${trimmedName} limited to ${limit} cards`
+      );
+      return;
+    }
+
+    const columnStatus = col.status;
     const updated = { ...customLabels };
     if (newLabel && newLabel !== STATUS_LABEL[columnStatus]) {
       updated[columnStatus] = newLabel;
@@ -680,9 +741,10 @@ export const ScrumBoard: React.FC = () => {
     }
   };
 
-  const handleResetColumnLabel = (columnStatus: TaskStatus) => {
+  const handleResetColumnLabel = (col: BoardColumn & { id: string; custom?: boolean }) => {
+    if (col.custom) return;
     const updated = { ...customLabels };
-    delete updated[columnStatus];
+    delete updated[col.status];
     setCustomLabels(updated);
     try {
       window.localStorage.setItem(COLUMN_NAMES_KEY, JSON.stringify(updated));
@@ -813,13 +875,111 @@ export const ScrumBoard: React.FC = () => {
     );
   };
 
-  const handleDrop = (status: TaskStatus) => {
+  const handleAddColumn = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = newColumnName.trim();
+    if (!trimmed) return;
+    const id = `CUSTOM_${Date.now()}`;
+    const next: BoardColumnConfig[] = [
+      ...columnConfigs,
+      {
+        id,
+        status: newColumnStatus,
+        label: trimmed,
+        tone: newColumnTone,
+        custom: true,
+      },
+    ];
+    setColumnConfigs(next);
+    saveBoardColumnsConfig(next);
+    setNewColumnName('');
+    setAddingColumn(false);
+    setNotice(`Column "${trimmed}" added`);
+  };
+
+  const handleDeleteColumn = (colId: string, colLabel: string, cardCount: number) => {
+    if (columnConfigs.length <= 1) {
+      setError('At least one column must remain on the board.');
+      return;
+    }
+    if (
+      cardCount > 0 &&
+      !window.confirm(`Remove column "${colLabel}"? Its ${cardCount} card(s) will remain in their underlying status.`)
+    ) {
+      return;
+    }
+    const nextCols = columnConfigs.filter((c) => c.id !== colId);
+    setColumnConfigs(nextCols);
+    saveBoardColumnsConfig(nextCols);
+
+    const nextMap = { ...cardColumnMap };
+    let changed = false;
+    Object.entries(nextMap).forEach(([cardId, mappedColId]) => {
+      if (mappedColId === colId) {
+        delete nextMap[Number(cardId)];
+        changed = true;
+      }
+    });
+    if (changed) {
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+    }
+    setNotice(`Column "${colLabel}" removed`);
+  };
+
+  const handleResetColumns = () => {
+    setColumnConfigs(DEFAULT_BOARD_COLUMNS);
+    saveBoardColumnsConfig(DEFAULT_BOARD_COLUMNS);
+    setCardColumnMap({});
+    saveCustomCardColumnMap({});
+    setNotice('Board columns reset to defaults');
+  };
+
+  const handleReorderColumn = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const fromIdx = columnConfigs.findIndex((c) => c.id === sourceId);
+    const toIdx = columnConfigs.findIndex((c) => c.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...columnConfigs];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setColumnConfigs(next);
+    saveBoardColumnsConfig(next);
+    setNotice(`Moved "${moved.label}" column`);
+  };
+
+  const handleCardMoveToTarget = async (c: Card, target: string) => {
+    const matchedCol = columnConfigs.find((col) => col.id === target);
+    const nextMap = { ...cardColumnMap };
+    if (matchedCol?.custom) {
+      nextMap[c.id] = matchedCol.id;
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+      if (c.status !== matchedCol.status) {
+        await handleMove(c, matchedCol.status);
+      } else {
+        setNotice(`${c.taskKey} moved to ${matchedCol.label}`);
+      }
+    } else {
+      delete nextMap[c.id];
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+      await handleMove(c, target as TaskStatus);
+    }
+  };
+
+  const handleDrop = (targetStatus: TaskStatus, targetColId?: string, isCustomCol?: boolean) => {
     setDropTarget(null);
 
     if (dragBacklogCard !== null) {
       const item = dragBacklogCard;
       setDragBacklogCard(null);
-      void handleMoveBacklogToBoard(item, status);
+      if (targetColId && isCustomCol) {
+        const nextMap = { ...cardColumnMap, [item.id]: targetColId };
+        setCardColumnMap(nextMap);
+        saveCustomCardColumnMap(nextMap);
+      }
+      void handleMoveBacklogToBoard(item, targetStatus);
       return;
     }
 
@@ -831,7 +991,20 @@ export const ScrumBoard: React.FC = () => {
     setDragCardId(null);
 
     if (card) {
-      void handleMove(card, status);
+      const nextMap = { ...cardColumnMap };
+      if (targetColId && isCustomCol) {
+        nextMap[card.id] = targetColId;
+      } else {
+        delete nextMap[card.id];
+      }
+      setCardColumnMap(nextMap);
+      saveCustomCardColumnMap(nextMap);
+
+      if (card.status !== targetStatus) {
+        void handleMove(card, targetStatus);
+      } else if (isCustomCol) {
+        setNotice(`${card.taskKey} moved`);
+      }
     }
   };
 
@@ -1267,6 +1440,36 @@ export const ScrumBoard: React.FC = () => {
             <FiPlus size={13} aria-hidden="true" /> Create
           </button>
 
+          {activeView === 'board' && (
+            <button
+              type="button"
+              onClick={() => {
+                setGroupBy('none');
+                setAddingColumn((open) => !open);
+              }}
+              aria-expanded={addingColumn}
+              className={`${TYPE.meta} ${FIELD.button} ${
+                addingColumn
+                  ? 'border-blue-500 bg-blue-50 text-blue-700'
+                  : FIELD.secondary
+              } py-1.5`}
+            >
+              <FiPlus size={13} aria-hidden="true" /> Add column
+            </button>
+          )}
+
+          {columnConfigs.length !== DEFAULT_BOARD_COLUMNS.length ||
+          columnConfigs.some((c, i) => c.id !== DEFAULT_BOARD_COLUMNS[i]?.id) ? (
+            <button
+              type="button"
+              onClick={handleResetColumns}
+              className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary} py-1.5`}
+              title="Restore default 5 columns"
+            >
+              <RotateCcw size={12} aria-hidden="true" /> Reset columns
+            </button>
+          ) : null}
+
           {filterActive && (
             <button
               type="button"
@@ -1278,6 +1481,58 @@ export const ScrumBoard: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Add Column inline bar (right below toolbar) */}
+      {activeView === 'board' && addingColumn && (
+        <form
+          onSubmit={handleAddColumn}
+          className={`${SURFACE.card} p-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5 border-blue-300 bg-blue-50/30`}
+        >
+          <span className="text-xs font-bold text-slate-800 whitespace-nowrap shrink-0">New column:</span>
+          <input
+            type="text"
+            required
+            autoFocus
+            value={newColumnName}
+            onChange={(e) => setNewColumnName(e.target.value)}
+            placeholder="Column name (e.g. Code Review, UAT)"
+            className={`${TYPE.meta} ${FIELD.input} !w-auto flex-1 min-w-[200px]`}
+          />
+          <select
+            aria-label="Backing status"
+            value={newColumnStatus}
+            onChange={(e) => setNewColumnStatus(e.target.value as TaskStatus)}
+            className={`${TYPE.meta} ${FIELD.select} py-1.5 shrink-0`}
+          >
+            {TASK_STATUSES.map((s) => (
+              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Column color"
+            value={newColumnTone}
+            onChange={(e) => setNewColumnTone(e.target.value as ColumnToneKey)}
+            className={`${TYPE.meta} ${FIELD.select} py-1.5 shrink-0`}
+          >
+            <option value="idle">Slate</option>
+            <option value="active">Amber</option>
+            <option value="plan">Violet</option>
+            <option value="test">Teal</option>
+            <option value="done">Emerald</option>
+            <option value="blocked">Rose</option>
+          </select>
+          <button type="submit" className={`${TYPE.meta} ${FIELD.button} ${FIELD.primary} py-1.5 shrink-0`}>
+            Add
+          </button>
+          <button
+            type="button"
+            onClick={() => setAddingColumn(false)}
+            className={`${TYPE.meta} ${FIELD.button} ${FIELD.secondary} py-1.5 shrink-0`}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
 
       {error && board && (
         <p
@@ -1391,6 +1646,8 @@ export const ScrumBoard: React.FC = () => {
                               workTypes={workTypes}
                               members={board.members}
                               siblings={allCards}
+                              boardColumns={columnConfigs}
+                              currentColumnId={cardColumnMap[card.id] || card.status}
                               busy={busyId === card.id}
                               editing={editingId === card.id}
                               dragEnabled={dragEnabled}
@@ -1404,7 +1661,7 @@ export const ScrumBoard: React.FC = () => {
                                 setDragCardId(null);
                                 setDropTarget(null);
                               }}
-                              onMove={handleMove}
+                              onMove={handleCardMoveToTarget}
                               onClone={handleClone}
                               onDelete={handleDelete}
                               onEditOpen={() => {
@@ -1428,29 +1685,77 @@ export const ScrumBoard: React.FC = () => {
         </div>
       )}
 
-      {/* 5-Column Grid: full width layout without horizontal scrolling */}
+      {/* Dynamic Columns Grid/Row: supports Add, Delete, and Direct Column Drag-and-Drop */}
       {activeView === 'board' && swimlanes === null && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 w-full items-stretch">
+        <div
+          className={
+            columns.length <= 5
+              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 w-full items-stretch'
+              : 'flex gap-3.5 w-full overflow-x-auto pb-2 items-stretch'
+          }
+        >
           {columns.map((column) => {
-            const tone = STATUS[COLUMN_TONE[column.status]];
-            const dropping = dropTarget === column.status;
+            const tone = STATUS[column.tone ?? COLUMN_TONE[column.status]];
+            const dropping = dropTarget === column.id;
+            const colDropping = columnDropTargetId === column.id && dragColumnId !== column.id;
 
             return (
               <section
-                key={column.status}
-                aria-labelledby={`column-${column.status}`}
-                className="w-full min-w-0 flex flex-col rounded-2xl bg-slate-50/80 border border-slate-200/80 p-2.5 shadow-xs transition-all"
+                key={column.id}
+                aria-labelledby={`column-${column.id}`}
+                onDragOver={(event) => {
+                  if (dragColumnId && dragColumnId !== column.id) {
+                    event.preventDefault();
+                    setColumnDropTargetId(column.id);
+                  }
+                }}
+                onDragLeave={() => {
+                  setColumnDropTargetId((curr) => (curr === column.id ? null : curr));
+                }}
+                onDrop={(event) => {
+                  if (dragColumnId) {
+                    event.preventDefault();
+                    const src = dragColumnId;
+                    setDragColumnId(null);
+                    setColumnDropTargetId(null);
+                    handleReorderColumn(src, column.id);
+                  }
+                }}
+                className={`${columns.length > 5 ? 'w-[250px] shrink-0' : 'w-full min-w-0'} flex flex-col rounded-2xl bg-slate-50/80 border p-2.5 shadow-xs transition-all ${
+                  colDropping
+                    ? 'border-blue-500 ring-2 ring-blue-500/40 bg-blue-50/30'
+                    : 'border-slate-200/80'
+                } ${dragColumnId === column.id ? 'opacity-60' : ''}`}
               >
                 <div
-                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border transition-colors shadow-2xs
+                  draggable={dragEnabled}
+                  onDragStart={(event) => {
+                    if (!dragEnabled) return;
+                    event.dataTransfer.setData('text/plain', `col:${column.id}`);
+                    event.dataTransfer.effectAllowed = 'move';
+                    setDragColumnId(column.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragColumnId(null);
+                    setColumnDropTargetId(null);
+                  }}
+                  className={`flex items-center gap-1 px-2 py-2 rounded-xl border transition-colors shadow-2xs
+                  ${dragEnabled ? 'cursor-grab active:cursor-grabbing' : ''}
                   ${column.wipExceeded
                       ? `${STATUS.blocked.soft} ${STATUS.blocked.ring}`
                       : `${tone.soft} ${tone.ring}`}`}
                 >
+                  {dragEnabled && (
+                    <GripVertical
+                      size={12}
+                      className="text-slate-400 shrink-0 -ml-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
                   <span className={`w-2 h-2 rounded-full shrink-0 ${tone.rail}`} aria-hidden="true" />
                   <h3
-                    id={`column-${column.status}`}
-                    className={`text-[11px] font-bold uppercase tracking-wider whitespace-nowrap
+                    id={`column-${column.id}`}
+                    className={`text-[11px] font-bold uppercase tracking-wider truncate
                     ${column.wipExceeded ? STATUS.blocked.text : 'text-slate-700'}`}
                   >
                     {column.label}
@@ -1466,15 +1771,26 @@ export const ScrumBoard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSettingsColumn(column)}
-                    disabled={wipBusy === column.status}
+                    disabled={!column.custom && wipBusy === column.status}
                     aria-label={`Configure status name and WIP limit for ${column.label}`}
                     title="Status name & WIP limit settings"
                     className="shrink-0 p-1 rounded-md cursor-pointer text-slate-400 hover:text-slate-700 hover:bg-black/5
                     focus-visible:outline-2 focus-visible:outline-offset-2
                     focus-visible:outline-emerald-500 disabled:cursor-wait transition-colors"
                   >
-                    <FiSliders size={12} aria-hidden="true" />
+                    <FiSliders size={11} aria-hidden="true" />
                   </button>
+                  {columnConfigs.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteColumn(column.id, column.label, column.cards.length)}
+                      aria-label={`Delete ${column.label} column`}
+                      title={`Delete ${column.label} column`}
+                      className="shrink-0 p-1 rounded-md cursor-pointer text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                    >
+                      <FiTrash2 size={11} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between px-1.5 mt-1.5 mb-1 text-[11px] text-slate-400 tabular-nums">
@@ -1505,12 +1821,13 @@ export const ScrumBoard: React.FC = () => {
                   onDragOver={(event) => {
                     if (!dragEnabled || (dragCardId === null && dragBacklogCard === null)) return;
                     event.preventDefault();
-                    setDropTarget(column.status);
+                    setDropTarget(column.id);
                   }}
-                  onDragLeave={() => setDropTarget((current) => (current === column.status ? null : current))}
+                  onDragLeave={() => setDropTarget((current) => (current === column.id ? null : current))}
                   onDrop={(event) => {
+                    if (dragColumnId) return;
                     event.preventDefault();
-                    handleDrop(column.status);
+                    handleDrop(column.status, column.id, column.custom);
                   }}
                   className={`mt-1 flex-1 flex flex-col space-y-2 rounded-xl min-h-[240px] p-1 transition-colors
                   ${dropping ? 'bg-emerald-500/10 ring-2 ring-emerald-500/40' : ''}`}
@@ -1557,6 +1874,8 @@ export const ScrumBoard: React.FC = () => {
                           workTypes={workTypes}
                           members={board.members}
                           siblings={allCards}
+                          boardColumns={columnConfigs}
+                          currentColumnId={cardColumnMap[card.id] || card.status}
                           busy={busyId === card.id}
                           editing={editingId === card.id}
                           dragEnabled={dragEnabled}
@@ -1571,7 +1890,7 @@ export const ScrumBoard: React.FC = () => {
                             setDragCardId(null);
                             setDropTarget(null);
                           }}
-                          onMove={handleMove}
+                          onMove={handleCardMoveToTarget}
                           onClone={handleClone}
                           onDelete={handleDelete}
                           onEditOpen={() => {
@@ -1793,17 +2112,23 @@ export const ScrumBoard: React.FC = () => {
                         value=""
                         disabled={isBusy}
                         onChange={(e) => {
-                          const target = e.target.value as TaskStatus | '';
-                          if (target) {
-                            void handleMoveBacklogToBoard(item, target);
+                          const targetId = e.target.value;
+                          if (!targetId) return;
+                          const targetCol = columns.find((col) => col.id === targetId);
+                          if (!targetCol) return;
+                          if (targetCol.custom) {
+                            const nextMap = { ...cardColumnMap, [item.id]: targetCol.id };
+                            setCardColumnMap(nextMap);
+                            saveCustomCardColumnMap(nextMap);
                           }
+                          void handleMoveBacklogToBoard(item, targetCol.status);
                         }}
                         className={`${TYPE.meta} rounded-lg border border-slate-200 bg-slate-50 hover:bg-white px-2 py-1 text-slate-700 cursor-pointer`}
                       >
                         <option value="">+ Add to board…</option>
-                        {BOARD_COLUMNS.map((colStatus) => (
-                          <option key={colStatus} value={colStatus}>
-                            {customLabels[colStatus] || STATUS_LABEL[colStatus]}
+                        {columns.map((col) => (
+                          <option key={col.id} value={col.id}>
+                            {col.label}
                           </option>
                         ))}
                       </select>
@@ -1843,11 +2168,15 @@ export const ScrumBoard: React.FC = () => {
       {settingsColumn !== null && (
         <ColumnSettingsDialog
           column={settingsColumn}
-          currentLabel={customLabels[settingsColumn.status] || STATUS_LABEL[settingsColumn.status]}
-          wipBusy={wipBusy === settingsColumn.status}
+          currentLabel={
+            settingsColumn.custom
+              ? settingsColumn.label
+              : (customLabels[settingsColumn.status] || STATUS_LABEL[settingsColumn.status])
+          }
+          wipBusy={!settingsColumn.custom && wipBusy === settingsColumn.status}
           onCancel={() => setSettingsColumn(null)}
-          onResetLabel={() => handleResetColumnLabel(settingsColumn.status)}
-          onSave={(newLabel, limit) => handleSaveColumnSettings(settingsColumn.status, newLabel, limit)}
+          onResetLabel={() => handleResetColumnLabel(settingsColumn)}
+          onSave={(newLabel, limit) => handleSaveColumnSettings(settingsColumn, newLabel, limit)}
         />
       )}
     </div>
@@ -2081,6 +2410,8 @@ const BoardCard: React.FC<{
   members: Member[];
   /** The rest of the board, offered as dependency targets in the detail panel. */
   siblings: Card[];
+  boardColumns?: BoardColumnConfig[];
+  currentColumnId?: string;
   busy: boolean;
   /** Dimmed and undraggable while the edit dialog holds this card. */
   editing: boolean;
@@ -2088,7 +2419,7 @@ const BoardCard: React.FC<{
   dragging: boolean;
   onDragStart: (event: React.DragEvent<HTMLLIElement>) => void;
   onDragEnd: () => void;
-  onMove: (card: Card, status: TaskStatus) => Promise<void>;
+  onMove: (card: Card, target: string) => Promise<void>;
   onClone: (card: Card) => Promise<void>;
   onDelete: (card: Card) => Promise<void>;
   onEditOpen: () => void;
@@ -2101,6 +2432,8 @@ const BoardCard: React.FC<{
   workTypes,
   members,
   siblings: _siblings,
+  boardColumns,
+  currentColumnId,
   busy,
   editing,
   dragEnabled,
@@ -2141,6 +2474,7 @@ const BoardCard: React.FC<{
 
     const enabledTypes = workTypes.filter((w) => w.enabled);
     const currentWorkType = resolveWorkType(card.workType, workTypes);
+    const typeAccent = WORK_TYPE_CARD_ACCENT[currentWorkType.color] ?? WORK_TYPE_CARD_ACCENT.blue;
     const canInlineEdit = card.id > 0;
 
     return (
@@ -2152,14 +2486,17 @@ const BoardCard: React.FC<{
         className={`group relative overflow-visible ${SURFACE.card} p-3 h-[154px] flex flex-col justify-between
         transition-shadow hover:shadow-sm
         ${openMenu !== null ? 'z-30 ring-2 ring-blue-500/30' : ''}
-        ${attention ? 'border-rose-500/25' : ''}
+        ${attention ? 'border-rose-500/35' : typeAccent.border}
         ${dragging ? 'opacity-50' : ''}
         ${busy ? 'opacity-60' : ''}
         ${dragEnabled && !editing && !busy && openMenu === null ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
-        {attention && (
-          <span className={`absolute inset-y-0 left-0 w-[3px] rounded-l-2xl ${STATUS.blocked.rail}`} aria-hidden="true" />
-        )}
+        <span
+          className={`absolute inset-y-0 left-0 w-[3.5px] rounded-l-2xl ${
+            attention ? STATUS.blocked.rail : typeAccent.rail
+          }`}
+          aria-hidden="true"
+        />
 
 
         {/* Header: Work type selector, priority, key, due date, points */}
@@ -2519,19 +2856,25 @@ const BoardCard: React.FC<{
           </label>
           <select
             id={`move-${card.id}`}
-            value={card.status}
-            onChange={(event) => void onMove(card, event.target.value as TaskStatus)}
+            value={currentColumnId ?? card.status}
+            onChange={(event) => void onMove(card, event.target.value)}
             className={`${TYPE.meta} ml-auto shrink-0 cursor-pointer
                 rounded-md border border-transparent bg-transparent py-1 pl-1 pr-0.5
                 text-slate-500 hover:border-slate-200 hover:bg-slate-50
                 focus-visible:outline-2 focus-visible:outline-offset-1
-                focus-visible:outline-emerald-500`}
+                focus-visible:outline-emerald-500 max-w-[95px] truncate`}
           >
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABEL[status]}
-              </option>
-            ))}
+            {boardColumns && boardColumns.length > 0
+              ? boardColumns.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.label}
+                  </option>
+                ))
+              : TASK_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {STATUS_LABEL[status]}
+                  </option>
+                ))}
           </select>
         </div>
 
@@ -2830,7 +3173,7 @@ const TaskForm: React.FC<{
  * (e.g. rename "In progress" to "Development") and set its WIP limit.
  */
 const ColumnSettingsDialog: React.FC<{
-  column: BoardColumn;
+  column: BoardColumn & { id: string; custom?: boolean };
   currentLabel: string;
   wipBusy: boolean;
   onCancel: () => void;
@@ -2890,7 +3233,10 @@ const ColumnSettingsDialog: React.FC<{
           <div>
             <h3 className={`${TYPE.title} text-slate-900`}>Column & Status Settings</h3>
             <p className={`${TYPE.meta} text-slate-500`}>
-              Customize status name and WIP limit for <span className="font-semibold text-slate-700">{STATUS_LABEL[column.status]}</span>
+              Customize status name and WIP limit for{' '}
+              <span className="font-semibold text-slate-700">
+                {column.custom ? column.label : STATUS_LABEL[column.status]}
+              </span>
             </p>
           </div>
           <button
