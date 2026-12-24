@@ -13,7 +13,7 @@ import { AnalyticsSection } from './components/AnalyticsSection';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { RoadmapSection } from './components/RoadmapSection';
 import { SecuritySection } from './components/SecuritySection';
-import { PricingSection } from './components/PricingSection';
+// import { PricingSection } from './components/PricingSection';
 import { BottomCTASection } from './components/BottomCTASection';
 import { Footer } from './components/common/Footer';
 import {
@@ -136,7 +136,7 @@ function LandingPage() {
         <TestimonialsSection />
         <RoadmapSection />
         <SecuritySection />
-        <PricingSection />
+        {/* <PricingSection /> */}
         <BottomCTASection onOpenDemo={() => setIsDemoModalOpen(true)} />
       </main>
 
